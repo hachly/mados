@@ -15,6 +15,7 @@ import { searchTools } from '../search.ts';
 import type { PrincipalKind } from '../shared-shapes.ts';
 import type { ScriptAnswer, ScriptHost, ScriptRunner } from './code-mode.ts';
 import { CODE_MODE_INSTRUCTIONS, codeModeTools, codeOf, createRunGate, runScript, runSearch, runTenant, scriptPath } from './code-mode.ts';
+import { onChatgpt } from './chatgpt-tools.ts';
 import type { JsonSchema } from './json-schema.ts';
 import { inputJsonSchema, outputJsonSchema } from './json-schema.ts';
 import { withoutInternal } from '../input-rules.ts';
@@ -40,6 +41,8 @@ export const MCP_INSTRUCTIONS = [
   'Send an operation_id with each change, and the same one when you retry it.',
   'Writes that send messages or charge money may ask a person first: tell the user, and call again with the approval_id once they decide.',
 ].join(' ');
+
+export const CHATGPT_INSTRUCTIONS = MCP_INSTRUCTIONS.replace(/ The listed tools cover common work\.[^.]*\./, '');
 
 export interface McpToolDefinition {
   name: string;
@@ -153,11 +156,12 @@ export const DISCOVERY_TOOLS: readonly McpToolDefinition[] = [
   },
 ];
 
-export function mcpToolList(runtime: Runtime, kind?: PrincipalKind, options: { placing?: boolean; may?: ReadonlySet<string> } = {}): McpToolDefinition[] {
+export function mcpToolList(runtime: Runtime, kind?: PrincipalKind, options: { placing?: boolean; may?: ReadonlySet<string>; surface?: McpSurface } = {}): McpToolDefinition[] {
+  const listed = options.surface === 'chatgpt' ? onChatgpt : (tool: AnyTool): boolean => tool.mcp?.core === true;
   const core = runtime.registry.tools
-    .filter((tool) => tool.mcp?.core === true && (kind === undefined || offeredTo(tool, kind, 'mcp')) && (options.may === undefined || options.may.has(tool.name)))
+    .filter((tool) => listed(tool) && (kind === undefined || offeredTo(tool, kind, 'mcp')) && (options.may === undefined || options.may.has(tool.name)))
     .map((tool) => mcpToolDefinition(tool, { ...(options.placing === undefined ? {} : { placing: options.placing }), isTool: (name) => runtime.registry.get(name) !== undefined }));
-  return [...core, ...DISCOVERY_TOOLS].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return [...core, ...(options.surface === 'chatgpt' ? [] : DISCOVERY_TOOLS)].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 export interface McpOptions {
@@ -167,13 +171,14 @@ export interface McpOptions {
   codeMode?: ScriptRunner;
 }
 
-export type McpSurface = 'code' | 'lean';
+export type McpSurface = 'code' | 'lean' | 'chatgpt';
 
 export const DEFAULT_MCP_SURFACE: McpSurface = 'code';
 
 export function mcpSurfaceOf(request: Request, codeMode: boolean): McpSurface {
-  if (!codeMode) return 'lean';
   const asked = new URL(request.url).searchParams.get('tools');
+  if (asked === 'chatgpt') return 'chatgpt';
+  if (!codeMode) return 'lean';
   return asked === 'lean' || asked === 'code' ? asked : DEFAULT_MCP_SURFACE;
 }
 
@@ -483,11 +488,17 @@ export function createMcpHandler(options: McpOptions): (request: Request) => Pro
     return okResult({ actions: found.map((tool) => (full ? fullAction(tool, isTool) : actionSummary(tool, isTool))) });
   }
 
-  async function callTool(name: string, sent: Record<string, unknown>, signedIn: Authenticated): Promise<McpCallResult> {
+  async function callTool(name: string, sent: Record<string, unknown>, signedIn: Authenticated, surface: McpSurface): Promise<McpCallResult> {
     const kind = signedIn.tenant.principal.kind;
     const { sub_account_id: before, ...args } = sent;
     if (before !== undefined && args['sub_account'] === undefined) args['sub_account'] = before;
     const scripts = options.codeMode;
+    if (surface === 'chatgpt') {
+      const tool = find(name);
+      if (!tool || hiddenFrom(tool, kind) || !onChatgpt(tool)) return errorResult(await unknownAction(name, signedIn));
+      const { operation_id: operationId, approval_id: approvalId, sub_account: subAccount, csv_offset: csvOffset, ...input } = args;
+      return runTool(signedIn, tool, input, { operation_id: operationId, approval_id: approvalId, sub_account: subAccount, csv_offset: csvOffset });
+    }
     if (scripts !== undefined && name === 'search') return inRunPlace(signedIn, () => searchCatalogue(scripts, args, signedIn));
     if (scripts !== undefined && name === 'execute') return inRunPlace(signedIn, async () => scriptResult(await runScript(args, scriptHost(signedIn), scripts, runTenant(signedIn.tenant))));
     if (name === 'actions_search') return searchActions(args, signedIn);
@@ -543,9 +554,9 @@ export function createMcpHandler(options: McpOptions): (request: Request) => Pro
       const mismatch = headerMismatch(request, message.method, params, version);
       if (mismatch !== null) return rpcError(id, -32020, mismatch, undefined, 400);
     }
-    const serverInfo = { name: options.serverName ?? 'mados', version: '0.0.0' };
+    const serverInfo = { name: options.serverName ?? 'mados', version: '0.1.0' };
     const surface = mcpSurfaceOf(request, options.codeMode !== undefined);
-    const instructions = surface === 'code' ? CODE_MODE_INSTRUCTIONS : MCP_INSTRUCTIONS;
+    const instructions = surface === 'code' ? CODE_MODE_INSTRUCTIONS : surface === 'chatgpt' ? CHATGPT_INSTRUCTIONS : MCP_INSTRUCTIONS;
     const answer = (result: Record<string, unknown>, cache?: { ttlMs: number }): Response =>
       rpcResult(id, modern ? { resultType: 'complete', ...result, ...(cache ? { ...cache, cacheScope: 'private' } : {}), _meta: { ...(isObject(result['_meta']) ? result['_meta'] : {}), [META_SERVER]: serverInfo } } : result);
     switch (message.method) {
@@ -564,12 +575,12 @@ export function createMcpHandler(options: McpOptions): (request: Request) => Pro
         return answer({});
       case 'tools/list': {
         const placing = placingOf(auth);
-        const may = await mayCallHere(auth, runtime.registry.tools.filter((tool) => tool.mcp?.core === true).map((tool) => tool.name));
+        const may = await mayCallHere(auth, runtime.registry.tools.filter((tool) => (surface === 'chatgpt' ? onChatgpt(tool) : tool.mcp?.core === true)).map((tool) => tool.name));
         if (surface === 'code') {
           const core = runtime.registry.tools.filter((tool) => tool.mcp?.core === true && offeredTo(tool, auth.tenant.principal.kind, 'mcp') && (may === null || may.has(tool.name)));
           return answer({ tools: codeModeTools(core.map((tool) => `${scriptPath(tool.name)}()`).sort()) }, { ttlMs: 300_000 });
         }
-        return answer({ tools: mcpToolList(runtime, auth.tenant.principal.kind, { placing, ...(may === null ? {} : { may }) }) }, { ttlMs: 300_000 });
+        return answer({ tools: mcpToolList(runtime, auth.tenant.principal.kind, { placing, surface, ...(may === null ? {} : { may }) }) }, { ttlMs: 300_000 });
       }
       case 'tools/call': {
         const name = params['name'];
@@ -578,7 +589,7 @@ export function createMcpHandler(options: McpOptions): (request: Request) => Pro
         const meta = params['_meta'];
         const keys = [...Object.keys(params), ...(meta !== null && typeof meta === 'object' ? Object.keys(meta) : []), ...Object.keys(args)];
         if (keys.some(namesPartOf)) return answer({ ...errorResult({ code: 'invalid_input', message: PART_OF_REFUSED }) });
-        const result = await callTool(name, args, auth);
+        const result = await callTool(name, args, auth, surface);
         const scripted = options.codeMode !== undefined && (name === 'search' || name === 'execute');
         return answer({ ...(result.isError && !scripted ? namedForModels(result, isTool) : result) });
       }

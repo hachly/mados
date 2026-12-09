@@ -1584,6 +1584,7 @@ export async function compose(config: Config, options: ComposeOptions = {}): Pro
           host: config.mcpHost,
           appHost: config.appHosts[0]?.trim().toLowerCase() || null,
           neutralDomain: config.neutralDomain,
+          openaiAppsChallenge: config.openaiAppsChallenge,
           mcp: signIn.mcp,
           passThrough: signIn.passThrough,
           sealKey: config.key('mcp-front-door'),

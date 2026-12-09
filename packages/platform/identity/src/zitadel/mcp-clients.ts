@@ -14,7 +14,7 @@ export { MCP_CALLBACK_PATH };
 const REGISTERED_PREFIX = 'mcp_';
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
-const STATE_MS = 15 * 60_000;
+const STATE_MS = 30 * 60_000;
 const DOCUMENT_MS = 5 * 60_000;
 
 export interface McpClient {

@@ -88,6 +88,7 @@ export function mcpFrontDoor(options: {
   host: string;
   appHost: string | null;
   neutralDomain: string | null;
+  openaiAppsChallenge?: string | null;
   mcp: McpClients;
   passThrough: SignInPassThrough;
   sealKey: Buffer;
@@ -492,6 +493,7 @@ ${error === null ? '' : `<p class="error">${escape(error)}</p>`}<button type="su
       const { pathname } = url;
       const method = request.method;
       if (pathname === '/.well-known/oauth-protected-resource' || pathname === '/.well-known/oauth-protected-resource/mcp') return method === 'GET' || method === 'HEAD' ? protectedResource(url) : new Response(null, { status: 405 });
+      if (pathname === '/.well-known/openai-apps-challenge' && options.openaiAppsChallenge) return method === 'GET' || method === 'HEAD' ? new Response(options.openaiAppsChallenge, { headers: { 'content-type': 'text/plain; charset=utf-8' } }) : new Response(null, { status: 405 });
       if (pathname === '/.well-known/oauth-authorization-server') return method === 'GET' || method === 'HEAD' ? authorizationServer() : new Response(null, { status: 405 });
       if (pathname === MCP_REGISTER_PATH) return method === 'POST' ? register(request, clientAddress) : new Response(null, { status: 405, headers: { allow: 'POST' } });
       if (pathname === '/oauth/v2/authorize') return method === 'GET' ? authorize(request, url, clientAddress) : new Response(null, { status: 405, headers: { allow: 'GET' } });

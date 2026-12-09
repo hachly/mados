@@ -1,6 +1,6 @@
 # Set up my business in madOS
 
-Paste this whole file into ChatGPT or any assistant that can use an MCP server, as the first message of a new chat or as its instructions. It does the same as the madOS onboarding skill (`skills/mados-onboarding/`).
+Paste this whole file into ChatGPT or any assistant that can use an MCP server, as the first message of a new chat or as its instructions. It does the same as the local-business-onboarding skill of the madOS plugin for Claude (github.com/hachly/mados-plugin).
 
 ---
 

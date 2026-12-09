@@ -13,10 +13,4 @@ legal/data-processing-agreement.md
 legal/privacy-policy.md
 legal/terms-of-service.md
 skills/mados-onboarding-prompt.md
-skills/mados-onboarding/SKILL.md
-skills/mados-onboarding/references/build.md
-skills/mados-onboarding/references/connect.md
-skills/mados-onboarding/references/interview.md
-skills/mados-onboarding/references/playbook.md
-skills/mados-onboarding/references/website.md
 tools/n8n-node/README.md
