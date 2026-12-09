@@ -16232,7 +16232,7 @@
       "module": "platform",
       "stage": 3,
       "access": "write",
-      "actionClass": "reversible",
+      "actionClass": "compensatable",
       "purpose": "Subscribe to webhook events.",
       "features": [
         "platform.webhook.subscribe",
@@ -16246,7 +16246,7 @@
       "module": "platform",
       "stage": 3,
       "access": "write",
-      "actionClass": "reversible",
+      "actionClass": "compensatable",
       "purpose": "Delete a webhook subscription.",
       "features": [
         "platform.webhook.subscribe"

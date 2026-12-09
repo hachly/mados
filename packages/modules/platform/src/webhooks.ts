@@ -90,6 +90,7 @@ export interface SubscriptionData {
   signingSecretId?: string;
   cap?: { roleId: string | null; builtIn: BuiltInRole | null };
   subscribedBy?: string;
+  grantId?: string;
 }
 
 export interface DeliveryData {
@@ -252,10 +253,16 @@ const READ_TOOL: Readonly<Record<string, string>> = {
   sites: 'sites.submissions.get',
 };
 
-async function subscriberReader(context: ToolContext, subscription: SubscriptionData, module: string): Promise<ToolContext | null> {
+export async function subscriberReader(context: ToolContext, subscription: Pick<SubscriptionData, 'appId' | 'subscribedBy' | 'grantId'>, module: string): Promise<ToolContext | null> {
   const tool = READ_TOOL[module];
   if (tool === undefined) return null;
-  const principal = subscription.subscribedBy !== undefined ? { kind: 'user' as const, id: subscription.subscribedBy } : { kind: 'app' as const, id: subscription.appId };
+  const { subscribedBy, grantId } = subscription;
+  const principal =
+    subscribedBy === undefined
+      ? { kind: 'app' as const, id: subscription.appId }
+      : grantId === undefined
+        ? { kind: 'user' as const, id: subscribedBy }
+        : { kind: 'connected-assistant' as const, id: grantId, onBehalfOf: subscribedBy };
   return readerAs(context, principal, tool);
 }
 

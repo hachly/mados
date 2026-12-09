@@ -1582,8 +1582,6 @@ export const UNDOABLE_TOOLS: ReadonlySet<string> = new Set([
   'wallet.auto-recharge.update',
   'wallet.caps.update',
   'wallet.rebilling.apply',
-  'webhooks.subscriptions.create',
-  'webhooks.subscriptions.delete',
   'whatsapp-templates.create',
   'whatsapp-templates.delete',
   'whatsapp-templates.update',

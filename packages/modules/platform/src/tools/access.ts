@@ -10,7 +10,7 @@ import * as z from 'zod';
 import { normaliseEmail, sendLimitMayHold } from '@mados/shared';
 import { readSetting, writeSetting } from '../settings.ts';
 import { phonesOf } from './people.ts';
-import { DELIVERY, SIGNING_SECRET, SUBSCRIPTION, WEBHOOK_EVENTS, type DeliveryData, type SubscriptionData } from '../webhooks.ts';
+import { DELIVERY, SIGNING_SECRET, SUBSCRIPTION, WEBHOOK_EVENTS, subscriberReader, type DeliveryData, type SubscriptionData } from '../webhooks.ts';
 import { grantSpentSql } from '../grant-spent.ts';
 import { IN_LIVE_PLACE, create, find, findHere, list, save, type PlatformObject } from '../store.ts';
 import { notifyNow } from './notifications.ts';
@@ -1229,8 +1229,16 @@ export function accessTools(options: { catalog: () => readonly AnyTool[] }): Any
   function callingApp(context: ToolContext): string {
     const { kind, id } = context.tenant.principal;
     if (kind === 'app') return id;
+    if (kind === 'connected-assistant') return derivedId('grant-app', context.tenant.accountId, id);
     const user = requireUser(context.tenant);
     return derivedId('user-app', context.tenant.accountId, user);
+  }
+
+  function ownsSubscription(context: ToolContext, data: SubscriptionData): boolean {
+    const { kind, id } = context.tenant.principal;
+    if (kind === 'app') return data.appId === id;
+    if (kind === 'connected-assistant') return data.grantId === id;
+    return true;
   }
 
   const subscribe = platformTool({
@@ -1242,9 +1250,9 @@ export function accessTools(options: { catalog: () => readonly AnyTool[] }): Any
     output: z.object({ id: Id, subscription: Subscription, signingSecret: z.string().min(16) }),
     shownOnce: ['signingSecret'],
     tables: ['platform_objects'],
-    actionClass: 'reversible',
+    actionClass: 'compensatable',
     scope: 'sub-account',
-    principals: ['app', 'user'],
+    principals: ['app', 'user', 'connected-assistant'],
     appOwn: true,
     permission: { module: 'apps', action: 'manage-settings' },
     examples: [{ events: ['contact.created'], url: 'https://hooks.example/contacts' }],
@@ -1261,6 +1269,14 @@ export function accessTools(options: { catalog: () => readonly AnyTool[] }): Any
           if (!holds(module, 'view')) throw forbidden(`The App needs the scope ${module}.view for ${event}.`);
         }
       }
+      const { principal } = context.tenant;
+      const own = principal.kind === 'app' ? {} : { subscribedBy: requireUser(context.tenant), ...(principal.kind === 'connected-assistant' ? { grantId: principal.id } : {}) };
+      if (principal.kind === 'connected-assistant') {
+        for (const event of input.events) {
+          const module = WEBHOOK_EVENTS[event] ?? '';
+          if ((await subscriberReader(context, { appId, ...own }, module)) === null) throw forbidden(`This assistant may not read ${module}, so it cannot subscribe to ${event}.`);
+        }
+      }
       const signingSecret = secret('whsec', 24);
       const signingSecretId = await secrets.put(dbOf(context), { purpose: SIGNING_SECRET, value: signingSecret });
       const made = await create<SubscriptionData>(context, {
@@ -1274,7 +1290,7 @@ export function accessTools(options: { catalog: () => readonly AnyTool[] }): Any
           signingSecretHash: hash(signingSecret),
           signingSecretId,
           cap: await capOf(context, appId),
-          ...(context.tenant.principal.kind === 'app' ? {} : { subscribedBy: requireUser(context.tenant) }),
+          ...own,
         },
       });
       return { id: made.id, subscription: subscriptionOut(made), signingSecret };
@@ -1288,16 +1304,15 @@ export function accessTools(options: { catalog: () => readonly AnyTool[] }): Any
     input: z.object({ id: Id }),
     output: Subscription,
     tables: ['platform_objects'],
-    actionClass: 'reversible',
+    actionClass: 'compensatable',
     scope: 'sub-account',
-    principals: ['app', 'user'],
+    principals: ['app', 'user', 'connected-assistant'],
     appOwn: true,
     permission: { module: 'apps', action: 'manage-settings' },
     examples: [{ id: EXAMPLE_ID }],
     handler: async (input, context) => {
       const s = await findHere<SubscriptionData>(context, SUBSCRIPTION, input.id, { lock: true });
-      if (!s) throw notFound();
-      if (context.tenant.principal.kind === 'app' && s.data.appId !== context.tenant.principal.id) throw notFound();
+      if (!s || !ownsSubscription(context, s.data)) throw notFound();
       return subscriptionOut(await save(context, s, s.data, { deleted: true }));
     },
   });
@@ -1322,15 +1337,14 @@ export function accessTools(options: { catalog: () => readonly AnyTool[] }): Any
     tables: [],
     actionClass: 'read',
     scope: 'sub-account',
-    principals: ['app', 'user'],
+    principals: ['app', 'user', 'connected-assistant'],
     appOwn: true,
     permission: { module: 'apps', action: 'view' },
     examples: [{}],
     handler: async (input, context) => {
       const here = context.tenant.subAccountId;
-      const app = context.tenant.principal.kind === 'app' ? context.tenant.principal.id : null;
       const found = (await list<SubscriptionData>(dbOf(context), SUBSCRIPTION)).filter(
-        (s) => s.subAccountId === here && (app === null || s.data.appId === app) && (input.appId === undefined || s.data.appId === input.appId),
+        (s) => s.subAccountId === here && ownsSubscription(context, s.data) && (input.appId === undefined || s.data.appId === input.appId),
       );
       return { subscriptions: found.map(subscriptionOut) };
     },
