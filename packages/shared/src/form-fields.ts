@@ -3,6 +3,7 @@
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
 import * as z from 'zod';
+import { isEmailShaped } from './email.ts';
 import { isLocalDate } from './local-time.ts';
 import { sameValue } from './same-value.ts';
 
@@ -162,7 +163,7 @@ function answerTypeProblem(field: FormField, value: unknown): string | null {
   const choices = field.options ?? [];
   switch (field.type) {
     case 'email':
-      return typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? null : `Give an email address for ${field.label}.`;
+      return typeof value === 'string' && isEmailShaped(value.trim()) ? null : `Give an email address for ${field.label}.`;
     case 'number':
       return (typeof value === 'number' && Number.isFinite(value)) || (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) ? null : `Give a number for ${field.label}.`;
     case 'date':

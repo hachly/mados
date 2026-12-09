@@ -4,7 +4,8 @@
 
 import { secrets } from '@mados/db';
 import { DueEvent, takeDue } from '@mados/engine';
-import { EXAMPLE_ID, Id, MERGE_FIELD, dbOf, kept, one, placeOf, recordTool, rows, type Place } from '@mados/record-core';
+import { EXAMPLE_ID, Id, dbOf, kept, one, placeOf, recordTool, rows, type Place } from '@mados/record-core';
+import { mergeFieldUses } from '@mados/shared';
 import { uuidv7, type AnyTool, type ToolContext } from '@mados/tools';
 import type { ClientBase } from 'pg';
 import * as z from 'zod';
@@ -279,10 +280,10 @@ function oursAsSent(words: string): (said: string) => boolean {
   if (!words.includes('{{')) return (said) => said === words;
   const parts: string[] = [];
   let from = 0;
-  for (const m of words.matchAll(MERGE_FIELD)) {
-    if (!postField((m[1] ?? '').trim())) continue;
-    parts.push(words.slice(from, m.index));
-    from = m.index + m[0].length;
+  for (const use of mergeFieldUses(words)) {
+    if (!postField(use.field)) continue;
+    parts.push(words.slice(from, use.index));
+    from = use.index + use.whole.length;
   }
   parts.push(words.slice(from));
   if (parts.length === 1 || [...parts.join('').replace(/\s+/g, '')].length < 12) return (said) => said === words;

@@ -3,6 +3,7 @@
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
 import * as z from 'zod';
+import { holdsEmail } from './email.ts';
 
 export const AI_FEATURES = ['assistant', 'live-agents', 'workflow-steps', 'routines', 'drafting', 'call-summaries', 'computer-use', 'web-search'] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
@@ -20,7 +21,11 @@ export const AI_FEATURE_NAMES: Readonly<Record<AiFeature, string>> = {
 
 export const AI_REPLY_ESTIMATE = { amountMicros: 30_000, currency: 'USD', description: 'One AI reply, at most a few cents' } as const;
 
-export const NOT_MODEL_WORDS = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[^\s@]+@[^\s@]+\.[^\s@]+|\+\d[\d\s().-]{5,}\d|^[\d\s().-]{7,}$/i;
+const NOT_MODEL_PARTS = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|\+\d[\d\s().-]{5,}\d|^[\d\s().-]{7,}$/i;
+
+export function notModelWords(value: string): boolean {
+  return NOT_MODEL_PARTS.test(value) || holdsEmail(value, { stops: /\s/ });
+}
 
 export function aiSwitchKey(feature: AiFeature): string {
   return `ai.${feature}`;

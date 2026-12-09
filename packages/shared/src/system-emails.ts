@@ -4,6 +4,7 @@
 
 import { layoutEmail, type EmailBlock, type EmailBrand } from './email-layout.ts';
 import { escapeHtml } from './html.ts';
+import { bracedIn } from './merge-fields.ts';
 import { own } from './own.ts';
 
 export const SYSTEM_EMAIL_KINDS = ['invitation', 'password-reset', 'sign-in-paused'] as const;
@@ -76,18 +77,15 @@ export const SYSTEM_EMAIL_DEFAULTS: Readonly<Record<SystemEmailKind, SystemEmail
 export const SYSTEM_EMAIL_SUBJECT_MAX = 200;
 export const SYSTEM_EMAIL_BODY_MAX = 5_000;
 
-const TOKEN = /\{\{\s*([^{}]*?)\s*\}\}/g;
-
 type Piece = { text: string } | { field: string };
 
 function piecesOf(template: string): Piece[] {
   const pieces: Piece[] = [];
   let at = 0;
-  for (const match of template.matchAll(TOKEN)) {
-    const start = match.index;
-    if (start > at) pieces.push({ text: template.slice(at, start) });
-    pieces.push({ field: match[1] ?? '' });
-    at = start + match[0].length;
+  for (const { index, whole, inner } of bracedIn(template)) {
+    if (index > at) pieces.push({ text: template.slice(at, index) });
+    pieces.push({ field: inner.trim() });
+    at = index + whole.length;
   }
   if (at < template.length) pieces.push({ text: template.slice(at) });
   return pieces;

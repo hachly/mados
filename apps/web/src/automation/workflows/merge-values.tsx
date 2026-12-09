@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
+import { onlyMergeField } from '@mados/shared';
 import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@mados/ui';
 import { useMemo, type ReactNode } from 'react';
 import { useApp } from '../../app-context.tsx';
@@ -48,7 +49,6 @@ export function useWorkflowValues(definition: Definition, stepId: string | null)
 }
 
 const LOCAL = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?$/;
-const ONE_FIELD = /^\{\{\s*([^{}|]+?)\s*\}\}$/;
 
 type WhenMode = 'now' | 'pick' | 'workflow' | 'typed';
 
@@ -67,7 +67,8 @@ export function useFirstWhen(definition: Definition, stepId: string): () => stri
 export function WhenField({ label, value, onChange, readOnly, definition, stepId, now, hint }: { label: string; value: string; onChange: (value: string | undefined, soon: boolean) => void; readOnly: boolean; definition: Definition; stepId: string; now?: string; hint?: string }) {
   const { t } = useApp();
   const dates = useWorkflowValues(definition, stepId).flatMap((g) => g.values.filter((v) => v.date));
-  const one = ONE_FIELD.exec(value)?.[1];
+  const only = onlyMergeField(value);
+  const one = only !== null && only.fallback === undefined ? only.field : undefined;
   const local = LOCAL.exec(value);
   const mode: WhenMode = value === '' && now !== undefined ? 'now' : one !== undefined ? 'workflow' : value === '' || local ? 'pick' : 'typed';
   const modes: WhenMode[] = [...(now !== undefined ? ['now' as const] : []), 'pick', ...(dates.length > 0 || mode === 'workflow' ? ['workflow' as const] : []), ...(mode === 'typed' ? ['typed' as const] : [])];

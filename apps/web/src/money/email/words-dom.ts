@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
-import { inlineMarks } from '@mados/shared';
-
-export const FIELD = /\{\{\s*([^{}|]+?)\s*(?:\|([^{}]*))?\}\}/g;
+import { inlineMarks, mergeFieldUses, replaceMergeFields } from '@mados/shared';
 
 export interface ChipWords {
   label: (field: string) => string;
@@ -25,10 +23,10 @@ function chipElement(raw: string, field: string, fallback: string | null, words:
 
 function addWords(parent: Node, text: string, words: ChipWords): void {
   let at = 0;
-  for (const m of text.matchAll(FIELD)) {
-    if (m.index > at) parent.appendChild(document.createTextNode(text.slice(at, m.index)));
-    parent.appendChild(chipElement(m[0], (m[1] ?? '').trim(), m[2] === undefined ? null : m[2].trim(), words));
-    at = m.index + m[0].length;
+  for (const use of mergeFieldUses(text)) {
+    if (use.index > at) parent.appendChild(document.createTextNode(text.slice(at, use.index)));
+    parent.appendChild(chipElement(use.whole, use.field, use.fallback === undefined ? null : use.fallback.trim(), words));
+    at = use.index + use.whole.length;
   }
   if (at < text.length) parent.appendChild(document.createTextNode(text.slice(at)));
 }
@@ -43,7 +41,7 @@ function sign(text: string): HTMLElement {
 export function drawWords(el: HTMLElement, text: string, marks: boolean, words: ChipWords): void {
   el.replaceChildren();
   const fields: string[] = [];
-  const kept = text.replace(/[\uE000\uE001]/g, '').replace(FIELD, (whole) => {
+  const kept = replaceMergeFields(text.replace(/[\uE000\uE001]/g, ''), ({ whole }) => {
     fields.push(whole);
     return `\uE000${fields.length - 1}\uE001`;
   });

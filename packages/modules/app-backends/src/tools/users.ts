@@ -31,6 +31,7 @@ import {
 } from '../store.ts';
 import { refuse } from '../values.ts';
 import { APP_DATA } from './rows.ts';
+import { isEmailShaped } from '@mados/shared';
 
 export const LINK_TOKEN = 'sites.backend-link';
 export const LINK_REQUESTED = 'sites.backend.link.requested';
@@ -92,14 +93,13 @@ async function linksHeld(context: ToolContext, email: string): Promise<boolean> 
 }
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const WRONG = () => new ToolError({ code: 'unauthenticated', message: 'The email or password is wrong.' });
 
 const userOut = (row: UserRecord): z.input<typeof AppUser> => ({ id: row.id, email: row.email, confirmed: row.confirmed_at !== null, contactId: row.contact_id, createdAt: row.created_at.toISOString() });
 
 function emailOf(raw: string): string {
   const email = raw.trim().toLowerCase();
-  if (!EMAIL.test(email) || email.length > 320) refuse([{ path: 'email', message: `"${raw}" is not an email address.` }]);
+  if (email.length > 320 || !isEmailShaped(email)) refuse([{ path: 'email', message: `"${raw.slice(0, 320)}" is not an email address.` }]);
   return email;
 }
 

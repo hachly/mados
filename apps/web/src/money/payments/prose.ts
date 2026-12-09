@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
+import { mergeFieldUses } from '@mados/shared';
 import type { DocumentBlock } from '../common.tsx';
 
 export const FILL_KINDS = ['signature', 'initials', 'date', 'text', 'checkbox', 'dropdown'] as const;
@@ -164,18 +165,15 @@ export function withRoles(doc: ProseNode, roles: Readonly<Record<string, string>
   return walk(doc);
 }
 
-const MERGE_TEXT = /\{\{\s*([^{}|]+?)\s*(?:\|([^{}]*))?\}\}/g;
-
 export function mergeFieldsToChips(doc: ProseNode): ProseNode {
   const walk = (node: ProseNode): ProseNode[] => {
     if (node.type === 'text' && typeof node.text === 'string' && node.text.includes('{{')) {
       const out: ProseNode[] = [];
       let last = 0;
-      for (const m of node.text.matchAll(MERGE_TEXT)) {
-        const at = m.index ?? 0;
-        if (at > last) out.push({ ...node, text: node.text.slice(last, at) });
-        out.push({ type: 'mergeField', attrs: { path: (m[1] ?? '').trim(), fallback: m[2] ?? null }, ...(node.marks ? { marks: node.marks } : {}) });
-        last = at + m[0].length;
+      for (const use of mergeFieldUses(node.text)) {
+        if (use.index > last) out.push({ ...node, text: node.text.slice(last, use.index) });
+        out.push({ type: 'mergeField', attrs: { path: use.field, fallback: use.fallback ?? null }, ...(node.marks ? { marks: node.marks } : {}) });
+        last = use.index + use.whole.length;
       }
       if (last < node.text.length) out.push({ ...node, text: node.text.slice(last) });
       return out;

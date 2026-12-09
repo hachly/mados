@@ -4,7 +4,7 @@
 
 import { mergeSpotAt, type MergeSpot } from '@mados/record-core';
 import { ToolError, type FieldProblem } from '@mados/tools';
-import { isEmail } from '@mados/shared';
+import { isEmail, mergeFieldUses, onlyMergeField, replaceMergeFields, type MergeGrammar } from '@mados/shared';
 import { isLocalDate } from '@mados/shared/local-time';
 import { parse } from 'acorn';
 import type * as z from 'zod';
@@ -673,37 +673,36 @@ export function renameSteps(steps: readonly Step[], newId: (old: string) => stri
   });
 }
 
-const MERGE = /\{\{\s*([^}|]+?)\s*(?:\|\s*([^}]*?)\s*)?\}\}/g;
+const WORKFLOW_FIELDS: MergeGrammar = { openBraces: true };
 
 const blank = (value: unknown) => value === undefined || value === null || value === '';
 
 export type StepValues = (name: string, spot?: MergeSpot) => unknown;
 
 export function render(source: string, values: StepValues, asData = false): string {
-  return source.replace(MERGE, (_, name: string, fallback: string | undefined, offset: number) => {
-    const value = values(name.trim(), { ...mergeSpotAt(source, offset), ...(asData ? { asData: true } : {}) });
-    if (blank(value)) return fallback ?? '';
+  return replaceMergeFields(source, ({ field, fallback, index }) => {
+    const value = values(field, { ...mergeSpotAt(source, index), ...(asData ? { asData: true } : {}) });
+    if (blank(value)) return fallback?.trim() ?? '';
     return text(value);
-  });
+  }, WORKFLOW_FIELDS);
 }
 
 export function renderQuoting(source: string, values: StepValues, quote: (name: string) => boolean, quoted: string[]): string {
-  return source.replace(MERGE, (_, raw: string, fallback: string | undefined, offset: number) => {
-    const name = raw.trim();
-    const value = values(name, mergeSpotAt(source, offset));
-    if (blank(value)) return fallback ?? '';
+  return replaceMergeFields(source, ({ field: name, fallback, index }) => {
+    const value = values(name, mergeSpotAt(source, index));
+    if (blank(value)) return fallback?.trim() ?? '';
     if (!quote(name)) return text(value);
     const ref = `[website data ${quoted.length + 1}]`;
     quoted.push(`${ref} ${name}: ${JSON.stringify(text(value))}`);
     return ref;
-  });
+  }, WORKFLOW_FIELDS);
 }
 
 export function renderDeep(value: unknown, values: StepValues): unknown {
   if (typeof value === 'string') {
-    const whole = /^\{\{\s*([^}|]+?)\s*\}\}$/.exec(value);
-    if (whole?.[1]) {
-      const v = values(whole[1].trim(), { asData: true });
+    const whole = onlyMergeField(value, WORKFLOW_FIELDS);
+    if (whole !== null && whole.fallback === undefined && whole.field !== '') {
+      const v = values(whole.field, { asData: true });
       if (v !== undefined) return v;
     }
     return render(value, values);
@@ -714,7 +713,7 @@ export function renderDeep(value: unknown, values: StepValues): unknown {
 }
 
 export function mergeFields(value: unknown): string[] {
-  if (typeof value === 'string') return [...value.matchAll(MERGE)].map((m) => (m[1] ?? '').trim());
+  if (typeof value === 'string') return mergeFieldUses(value, WORKFLOW_FIELDS).map((use) => use.field);
   if (Array.isArray(value)) return value.flatMap(mergeFields);
   if (isObject(value)) return Object.values(value).flatMap(mergeFields);
   return [];

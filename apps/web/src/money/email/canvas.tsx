@@ -8,11 +8,11 @@ import { createContext, createElement, Fragment, useContext, useEffect, useLayou
 import { createPortal } from 'react-dom';
 import { useToolQuery } from '../../api/api-context.tsx';
 import { useApp } from '../../app-context.tsx';
-import { EMAIL_LOOK, LINK_SCHEMES, markLink, markParts, safeUrl, type MarkRun } from '@mados/shared';
+import { EMAIL_LOOK, LINK_SCHEMES, markLink, markParts, mergeFieldUses, replaceMergeFields, safeUrl, type MarkRun } from '@mados/shared';
 import { MergeFieldPicker, withMergeField } from '../../shared/merge-fields.tsx';
 import { canvasCss, ownColour, safeColour, safeFont, type Tokens } from './canvas-look.ts';
 import { SnippetPicker, TriggerLinkPicker } from './text-pickers.tsx';
-import { CHIP_CLASS, drawWords, FIELD, placeIn, selectionIn, wordsOf, type ChipWords } from './words-dom.ts';
+import { CHIP_CLASS, drawWords, placeIn, selectionIn, wordsOf, type ChipWords } from './words-dom.ts';
 import {
   blockAt,
   canHold,
@@ -690,9 +690,9 @@ function useChipWords(): ChipWords {
 
 function Chip({ raw }: { raw: string }) {
   const words = useContext(ChipWordsContext);
-  const m = new RegExp(FIELD.source).exec(raw);
-  const field = (m?.[1] ?? raw).trim();
-  const fallback = m?.[2] === undefined ? null : m[2].trim();
+  const use = mergeFieldUses(raw)[0];
+  const field = use?.field ?? raw.trim();
+  const fallback = use?.fallback === undefined ? null : use.fallback.trim();
   return (
     <span className={CHIP_CLASS} title={words.title(field, fallback)} data-testid="canvas-chip" data-raw={raw}>
       {words.label(field)}
@@ -703,10 +703,10 @@ function Chip({ raw }: { raw: string }) {
 function WithChips({ text }: { text: string }) {
   const parts: ReactNode[] = [];
   let at = 0;
-  for (const m of text.matchAll(FIELD)) {
-    if (m.index > at) parts.push(text.slice(at, m.index));
-    parts.push(<Chip key={m.index} raw={m[0]} />);
-    at = m.index + m[0].length;
+  for (const use of mergeFieldUses(text)) {
+    if (use.index > at) parts.push(text.slice(at, use.index));
+    parts.push(<Chip key={use.index} raw={use.whole} />);
+    at = use.index + use.whole.length;
   }
   if (at < text.length) parts.push(text.slice(at));
   return parts;
@@ -786,10 +786,10 @@ function Words({ as, className, vars, text, marks = false, writing, lines, onTex
           const at = selectionIn(el, selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null);
           if (!at || at[0] !== at[1]) return;
           const value = wordsOf(el);
-          const field = [...value.matchAll(FIELD)].find((m) => (e.key === 'Backspace' ? m.index + m[0].length === at[0] : m.index === at[0]));
+          const field = mergeFieldUses(value).find((use) => (e.key === 'Backspace' ? use.index + use.whole.length === at[0] : use.index === at[0]));
           if (!field) return;
           e.preventDefault();
-          const next = `${value.slice(0, field.index)}${value.slice(field.index + field[0].length)}`;
+          const next = `${value.slice(0, field.index)}${value.slice(field.index + field.whole.length)}`;
           read.current = next;
           drawWords(el, next, marks, chips);
           placeIn(el, field.index);
@@ -826,7 +826,7 @@ interface Kept {
 }
 const keepFields = (text: string): Kept => {
   const fields: string[] = [];
-  const kept = text.replace(/[\uE000\uE001]/g, '').replace(FIELD, (whole) => {
+  const kept = replaceMergeFields(text.replace(/[\uE000\uE001]/g, ''), ({ whole }) => {
     fields.push(whole);
     return `\uE000${fields.length - 1}\uE001`;
   });

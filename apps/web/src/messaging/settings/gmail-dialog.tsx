@@ -10,6 +10,7 @@ import { useSettingsChange } from '../../settings/access.tsx';
 import { CopyValue } from '../../settings/section.tsx';
 import { appPasswordOf, GMAIL_SERVERS, GOOGLE_ADMIN_API_CONTROLS, GOOGLE_APP_PASSWORDS, type GoogleProblem } from './google-sign-in.ts';
 import { MAILBOX_READS, type MailboxSignIn } from './mailbox-sign-in.ts';
+import { isEmailShaped } from '@mados/shared';
 
 export interface GoogleLink {
   available: boolean;
@@ -121,7 +122,7 @@ function AppPasswordForm({ onBack, onDone, onCancel }: { onBack: (() => void) | 
   const [address, setAddress] = useState('');
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const ready = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address.trim()) && appPasswordOf(password) !== '';
+  const ready = isEmailShaped(address.trim()) && appPasswordOf(password) !== '';
   const connect = async (event: FormEvent) => {
     event.preventDefault();
     if (!ready) return;

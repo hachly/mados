@@ -3,7 +3,7 @@
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
 import { createHash } from 'node:crypto';
-import { NOT_MODEL_WORDS } from '@mados/shared';
+import { holdsEmail, notModelWords } from '@mados/shared';
 import { addDays, datesWithin } from '@mados/shared/local-time';
 import * as z from 'zod';
 import type { MetricDefinition } from './registry.ts';
@@ -19,7 +19,6 @@ export function plainWords(text: string, most = MOST_WORDS): string {
 
 const CLUSTER = /\p{Nd}(?:[^\p{L}\p{Nd}]*\p{Nd})*/gu;
 const PHONE_DIGITS = 7;
-const EMAIL = /[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+/;
 const ID = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i;
 
 function holdsPhone(text: string): boolean {
@@ -53,11 +52,11 @@ function nameHoldsPhone(text: string): boolean {
 }
 
 function nameWords(text: string, most = MOST_WORDS): string {
-  return ID.test(text) || EMAIL.test(text) || nameHoldsPhone(text) ? '' : plainWords(text, most);
+  return ID.test(text) || holdsEmail(text) || nameHoldsPhone(text) ? '' : plainWords(text, most);
 }
 
 function holdsContact(value: string): boolean {
-  return NOT_MODEL_WORDS.test(value) || EMAIL.test(value) || holdsPhone(value);
+  return notModelWords(value) || holdsPhone(value);
 }
 
 function valueText(value: number | null, unit: Unit, currency: string | null): string {

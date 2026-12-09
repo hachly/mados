@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
-import { own } from '@mados/shared';
+import { mergeFieldUses, onlyMergeField, own, replaceMergeFields, type MergeGrammar } from '@mados/shared';
 import * as z from 'zod';
+
+const WORKFLOW_FIELDS: MergeGrammar = { openBraces: true };
 
 export const PURPOSES = ['transactional', 'marketing', 'reminder'] as const;
 export type Purpose = (typeof PURPOSES)[number];
@@ -187,11 +189,8 @@ export interface TemplateValues {
   outputs?: Readonly<Record<string, unknown>>;
 }
 
-const MERGE = /\{\{\s*([^}|]+?)\s*(?:\|\s*([^}]*?)\s*)?\}\}/g;
-const WHOLE = /^\{\{\s*([^}|]+?)\s*(?:\|\s*([^}]*?)\s*)?\}\}$/;
-
 export function mergeFieldNames(value: unknown): string[] {
-  if (typeof value === 'string') return [...value.matchAll(MERGE)].map((m) => (m[1] ?? '').trim());
+  if (typeof value === 'string') return mergeFieldUses(value, WORKFLOW_FIELDS).map((use) => use.field);
   if (Array.isArray(value)) return value.flatMap(mergeFieldNames);
   if (value !== null && typeof value === 'object') return Object.values(value).flatMap(mergeFieldNames);
   return [];
@@ -217,16 +216,16 @@ export function renderInput(input: unknown, values: TemplateValues): Record<stri
   const text = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' || typeof value === 'boolean' ? String(value) : JSON.stringify(value));
   const render = (value: unknown): unknown => {
     if (typeof value === 'string') {
-      const whole = WHOLE.exec(value);
-      if (whole?.[1]) {
-        const { found, value: v } = lookup(whole[1].trim());
-        if (found) return v === undefined || v === null || v === '' ? (whole[2] ?? (v === undefined ? null : v)) : v;
+      const whole = onlyMergeField(value, WORKFLOW_FIELDS);
+      if (whole !== null && whole.field !== '') {
+        const { found, value: v } = lookup(whole.field);
+        if (found) return v === undefined || v === null || v === '' ? (whole.fallback?.trim() ?? (v === undefined ? null : v)) : v;
       }
-      return value.replace(MERGE, (all: string, name: string, fallback: string | undefined) => {
-        const { found, value: v } = lookup(name.trim());
-        if (!found) return all;
-        return v === undefined || v === null || v === '' ? (fallback ?? '') : text(v);
-      });
+      return replaceMergeFields(value, (use) => {
+        const { found, value: v } = lookup(use.field);
+        if (!found) return use.whole;
+        return v === undefined || v === null || v === '' ? (use.fallback?.trim() ?? '') : text(v);
+      }, WORKFLOW_FIELDS);
     }
     if (Array.isArray(value)) return value.map(render);
     if (value !== null && typeof value === 'object') {

@@ -6,7 +6,8 @@ import { randomInt } from 'node:crypto';
 import { addPublicToken } from '@mados/db';
 import { DueEvent, scheduleEvent, takeDue } from '@mados/engine';
 import { FORMAT_VERSION, renderPdf, resolveTokens, type BrandTheme, type Component, type Document } from '@mados/pages';
-import { EXAMPLE_ID, MERGE_FIELD, PRINCIPALS, contactMergeText, contactPhoneCountry, dbOf, fillMergeFields, holdRecords, invalid, kept, notFound, one, placeOf, recordTool, rows, standardValues, toCsv, unseenIds, type Place } from '@mados/record-core';
+import { EXAMPLE_ID, PRINCIPALS, contactMergeText, contactPhoneCountry, dbOf, fillMergeFields, holdRecords, invalid, kept, notFound, one, placeOf, recordTool, rows, standardValues, toCsv, unseenIds, type Place } from '@mados/record-core';
+import { mergeFieldUses } from '@mados/shared';
 import { uuidv7, type AnyTool, type ToolContext } from '@mados/tools';
 import type { ClientBase } from 'pg';
 import * as z from 'zod';
@@ -169,11 +170,11 @@ async function fill(context: ToolContext, template: ObjectRow<Partial<TemplateDa
   const body = template.data.body ?? '';
   const contact = await contactOf(context, contactId);
   const named = (field: string) => (field.includes('.') ? field : `contact.${field}`);
-  const country = await contactPhoneCountry(dbOf(context), placeOf(context.tenant), [...body.matchAll(MERGE_FIELD)].map((m) => named((m[1] ?? '').trim())));
+  const country = await contactPhoneCountry(dbOf(context), placeOf(context.tenant), mergeFieldUses(body).map((use) => named(use.field)));
   const valueOf = (field: string): string | null => contactMergeText(contact, named(field), { spot: {}, country }) ?? null;
-  for (const match of body.matchAll(MERGE_FIELD)) {
-    const field = (match[1] ?? '').trim();
-    const fallback = (match[2] ?? '').trim() || template.data.fallbacks?.[field] || template.data.fallbacks?.[field.replace(/^contact\./, '')] || '';
+  for (const use of mergeFieldUses(body)) {
+    const field = use.field;
+    const fallback = (use.fallback ?? '').trim() || template.data.fallbacks?.[field] || template.data.fallbacks?.[field.replace(/^contact\./, '')] || '';
     if ((valueOf(field) ?? '').trim() === '' && fallback === '') {
       throw invalid('contactIds', `The template prints ${field}, which is empty for this Contact and has no fallback: fill the field, or give it a fallback.`);
     }

@@ -5,7 +5,7 @@
 import { secrets } from '@mados/db';
 import { DispatchPrepared, DispatchRef, DispatchSettlement, enqueueSend, type DispatchMessage } from '@mados/engine';
 import { EXAMPLE_ID, hiddenKeys, holdRecords, loadFields, MOVED_SINCE, requireStaff, takeAgain, type Place } from '@mados/record-core';
-import { textCharge, textItem, walletNotSent } from '@mados/shared';
+import { textCharge, textItem, walletNotSent, replaceEmails } from '@mados/shared';
 import { EventJobInput, kept, recordUsage, type AnyTool, type RecordVisibility, type ToolContext } from '@mados/tools';
 import type { ClientBase } from 'pg';
 import * as z from 'zod';
@@ -135,7 +135,7 @@ async function contactNameFor(db: ClientBase, place: Place, contactId: string, v
 async function withoutHiddenAddresses(db: ClientBase, place: Place, words: string, visibility: RecordVisibility): Promise<string> {
   const hidden = hiddenKeys(await loadFields(db, place, 'contact'), visibility);
   let out = words;
-  if (hidden.has('email') || hidden.has('emails')) out = out.replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+/g, '[hidden]');
+  if (hidden.has('email') || hidden.has('emails')) out = replaceEmails(out, '[hidden]', { stops: /[\s<>()"',;]/, dotted: false });
   if (hidden.has('phone') || hidden.has('phones')) out = out.replace(/\+?\d[\d ().-]{5,}\d/g, '[hidden]');
   return out;
 }

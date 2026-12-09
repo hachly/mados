@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
-import { BUSINESS_HOURS_FIELDS, CUSTOM_VALUE_FIELD, MERGE_FIELD, customValueField, customValuesFor, listParam, mergeSpotAt, recordTool, senderMergeField, type MergeValue } from '@mados/record-core';
+import { BUSINESS_HOURS_FIELDS, CUSTOM_VALUE_FIELD, customValueField, customValuesFor, listParam, mergeSpotAt, recordTool, senderMergeField, type MergeValue } from '@mados/record-core';
+import { mergeFieldUses, replaceMergeFields } from '@mados/shared';
 import type { AnyTool, ToolContext } from '@mados/tools';
 import * as z from 'zod';
 import { MARKETING, checkPost, commentTakers, type Networks, type Options, type PostContent, type Problem } from './common.ts';
@@ -43,10 +44,7 @@ export interface Use {
 }
 
 const usesIn = (text: string): Use[] =>
-  [...text.matchAll(MERGE_FIELD)].flatMap((m) => {
-    const field = (m[1] ?? '').trim();
-    return postField(field) ? [{ field, fallback: m[2] === undefined ? null : m[2].trim() }] : [];
-  });
+  mergeFieldUses(text).flatMap(({ field, fallback }) => (postField(field) ? [{ field, fallback: fallback === undefined ? null : fallback.trim() }] : []));
 
 export interface PostValues {
   value: MergeValue;
@@ -94,11 +92,11 @@ export async function postValues(context: ToolContext, texts?: readonly string[]
 
 function fillWith(text: string, value: MergeValue, why: (use: Use) => string | null): string {
   if (!text.includes('{{')) return text;
-  return text.replace(MERGE_FIELD, (whole: string, field: string, fallback: string | undefined, offset: number) => {
-    if (!postField(field.trim())) return whole;
-    const use = { field: field.trim(), fallback: fallback === undefined ? null : fallback.trim() };
+  return replaceMergeFields(text, ({ whole, field, fallback, index }) => {
+    if (!postField(field)) return whole;
+    const use = { field, fallback: fallback === undefined ? null : fallback.trim() };
     if (why(use) !== null) return whole;
-    const found = value(use.field, mergeSpotAt(text, offset));
+    const found = value(use.field, mergeSpotAt(text, index));
     return found !== null && found !== undefined && found.trim() !== '' ? found : (use.fallback ?? '');
   });
 }

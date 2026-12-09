@@ -38,11 +38,19 @@ function isText(bytes: Buffer): boolean {
   return bad === 0 || (bad <= 1 && bytes.length >= HEAD_BYTES && text.endsWith('\uFFFD'));
 }
 
+function afterComments(text: string, starts: (rest: string) => boolean): boolean {
+  if (starts(text)) return true;
+  if (!text.startsWith('<!--')) return false;
+  for (let end = text.indexOf('-->', 4); end >= 0; end = text.indexOf('-->', end + 1)) if (starts(text.slice(end + 3).trimStart())) return true;
+  return false;
+}
+
 function textKind(bytes: Buffer, name: string): Detected {
   const head = bytes.toString('utf8').replace(/^\uFEFF/, '').trimStart().slice(0, 1024).toLowerCase();
   if (head.startsWith('#!')) return { kind: 'other', contentType: 'text/x-script', program: true };
-  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg[\s>]/.test(head)) return { kind: 'image', contentType: 'image/svg+xml', program: false };
-  if (/^(<!--[\s\S]*?-->\s*)*(<!doctype html|<html[\s>]|<head[\s>]|<body[\s>]|<script[\s>])/.test(head)) return { kind: 'document', contentType: 'text/html', program: false };
+  const declared = /^<\?xml[^>]*>\s*/.exec(head)?.[0].length ?? 0;
+  if (afterComments(head.slice(declared), (rest) => /^(<!doctype svg[^>]*>\s*)?<svg[\s>]/.test(rest))) return { kind: 'image', contentType: 'image/svg+xml', program: false };
+  if (afterComments(head, (rest) => /^(<!doctype html|<html[\s>]|<head[\s>]|<body[\s>]|<script[\s>])/.test(rest))) return { kind: 'document', contentType: 'text/html', program: false };
   if (head.startsWith('<?xml')) return { kind: 'document', contentType: 'application/xml', program: false };
   if (head.startsWith('{\\rtf')) return { kind: 'document', contentType: 'application/rtf', program: false };
   if (/\.csv$/i.test(name)) return { kind: 'document', contentType: 'text/csv', program: false };

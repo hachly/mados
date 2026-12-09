@@ -30,7 +30,7 @@ export {
   type MappedColumn,
 } from './imports.ts';
 export { phoneCountry, placeCountry, placeCurrency, placeCurrencySet, placeLocale, placeMoneyText } from './country.ts';
-export { BUSINESS_HOURS_FIELDS, CUSTOM_VALUE_FIELD, MERGE_FIELD, fillMergeFields, inLink, mergeFieldsIn, mergeSpotAt, type MergeSpot, type MergeValue } from './merge.ts';
+export { BUSINESS_HOURS_FIELDS, CUSTOM_VALUE_FIELD, fillMergeFields, inLink, mergeFieldsIn, mergeSpotAt, type MergeSpot, type MergeValue } from './merge.ts';
 export {
   CONTACT_MERGE_FIELDS,
   OfferedMergeField,

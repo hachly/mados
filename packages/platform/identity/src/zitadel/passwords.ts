@@ -8,6 +8,7 @@ import { Secret, TOTP } from 'otpauth';
 import { SignInRefusal, issuedTo, type PasswordService } from '../provider.ts';
 import { ZitadelError, instanceHost, type ZitadelClient } from './client.ts';
 import { idempotent, type Instances } from './instances.ts';
+import { isEmailShaped } from '@mados/shared';
 
 export const LOCKOUT_MS = 5 * 60_000;
 const SESSION_SECONDS = 300;
@@ -341,7 +342,7 @@ export function zitadelPasswords(options: ZitadelPasswordOptions): ZitadelSignIn
       const text = (key: string) => (typeof raw[key] === 'string' && raw[key].trim() !== '' ? raw[key].trim() : undefined);
       const email = text('mail') ?? text('userPrincipalName');
       const claims: Record<string, unknown> = {
-        ...(email !== undefined && /^[^\s@#]+@[^\s@#]+\.[^\s@#]+$/.test(email) ? { email } : {}),
+        ...(email !== undefined && !email.includes('#') && isEmailShaped(email) ? { email } : {}),
         ...(text('displayName') === undefined ? {} : { name: text('displayName') }),
         ...(text('givenName') === undefined ? {} : { given_name: text('givenName') }),
         ...(text('surname') === undefined ? {} : { family_name: text('surname') }),

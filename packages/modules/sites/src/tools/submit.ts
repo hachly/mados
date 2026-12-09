@@ -5,7 +5,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { EXAMPLE_ID, Id, actingUser, addOwnedFile, changed, dbOf, exportOwner, holdsJson, kept, listKey, notFound, one, placeOf, readCursor, readHolds, recordTool, rows, toCsv, unseenIds, usersByEmail, writeCursor, type FileOwner, type FilePut, type Place } from '@mados/record-core';
 import { APPROVAL_DECIDED, APPROVAL_KIND } from '@mados/approvals';
-import { withOtherForms } from '@mados/shared';
+import { isEmailShaped, withOtherForms } from '@mados/shared';
 import { NO_FILL, renderPdf, resolveTokens, type BrandTheme } from '@mados/pages';
 import { EventJobInput, ToolError, VISITOR_SENDS, countVisitorSends, readerAs, requireTurnstile, visitorPrompt, TurnstilePrompt, defineAttemptLimit, uuidv7, type AnyTool, type ToolContext } from '@mados/tools';
 import * as z from 'zod';
@@ -81,7 +81,6 @@ function liveDefinition(row: FormRow, now: number): Definition {
   return live;
 }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function checkAnswers(definition: Definition, raw: Readonly<Record<string, unknown>>, partial: boolean): { answers: Record<string, unknown>; calculated: Record<string, unknown> } {
@@ -136,7 +135,7 @@ function slidesReached(definition: Definition, answers: Readonly<Record<string, 
 function typeProblem(field: FormField, value: unknown): string | null {
   switch (field.type) {
     case 'email':
-      return typeof value === 'string' && EMAIL.test(value.trim()) ? null : `${field.label} must be an email address.`;
+      return typeof value === 'string' && isEmailShaped(value.trim()) ? null : `${field.label} must be an email address.`;
     case 'phone':
       return typeof value === 'string' && /^\+?[0-9 ()./-]{6,20}$/.test(value.trim()) ? null : `${field.label} must be a phone number.`;
     case 'date':

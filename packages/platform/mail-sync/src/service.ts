@@ -4,7 +4,7 @@
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { apart, openSealedSecret, secrets, type TenantDatabase } from '@mados/db';
-import { productName, type TenantContext } from '@mados/shared';
+import { productName, type TenantContext, isEmailShaped } from '@mados/shared';
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from 'jose';
 import type pg from 'pg';
 import { googleProvider, type GoogleApp } from './google.ts';
@@ -570,7 +570,7 @@ export function createMailSync(options: MailSyncOptions): MailSync {
     const port = (n: number) => Number.isInteger(n) && n > 0 && n < 65536;
     if (!port(login.port) || !port(login.smtpPort)) return { ok: false, reason: 'a port is a whole number from 1 to 65535.' };
     const address = login.username.toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) return { ok: false, reason: "give the mailbox's email address as the username." };
+    if (!isEmailShaped(address)) return { ok: false, reason: "give the mailbox's email address as the username." };
     const { rows: ours } = await system.query<{ ref: string }>(
       "SELECT ref FROM mail_sync.sign_ins WHERE provider = 'imap' AND address = $1 AND status = 'live' AND account_id = $2 AND sub_account_id = $3 AND user_id = $4",
       [address, place.accountId, place.subAccountId, place.userId],

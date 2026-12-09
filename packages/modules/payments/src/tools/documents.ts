@@ -3,6 +3,7 @@
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
 import { createHash } from 'node:crypto';
+import { mergeFieldUses } from '@mados/shared';
 import { TemplateCardsPage, TemplateListInput, cardMatches, type TemplateCard } from '@mados/shared/templates';
 import { addPublicToken } from '@mados/db';
 import { FILL_KINDS, fillablesIn, mapProseText, type Fillable } from '@mados/pages';
@@ -525,7 +526,7 @@ const templateOut = (row: TemplateRow): z.output<typeof DocumentTemplate> => ({
 });
 
 function refuseUnknown(rendered: Rendered): void {
-  const merge = rendered.warnings.filter((w) => w.code === 'unknown-merge-field').flatMap((w) => [.../\{\{\s*([^}|]+?)\s*(?:\|[^}]*)?\}\}/.exec(w.message)?.slice(1, 2) ?? []]);
+  const merge = rendered.warnings.filter((w) => w.code === 'unknown-merge-field').flatMap((w) => mergeFieldUses(w.message).slice(0, 1).map((use) => use.field));
   const unknown = [...new Set([...rendered.unknownFields, ...merge])].sort();
   if (unknown.length === 0) return;
   const names = unknown.map((f) => `"${f}"`).join(', ');

@@ -7,8 +7,8 @@ import type mjmlCore from 'mjml-core';
 import type { MJMLParsingOptions } from 'mjml-core';
 import { convert, type HtmlToTextOptions } from 'html-to-text';
 import sanitizeHtml from 'sanitize-html';
-import { fillMergeFields, MERGE_FIELD, mergeSpotAt, type MergeSpot } from '@mados/record-core';
-import { EMAIL_LOOK, escapeHtml, markLink, markParts, safeUrl, LINK_SCHEMES, WEB_SCHEMES, type MarkRun } from '@mados/shared';
+import { fillMergeFields, mergeSpotAt, type MergeSpot } from '@mados/record-core';
+import { EMAIL_LOOK, escapeHtml, markLink, markParts, safeUrl, LINK_SCHEMES, WEB_SCHEMES, type MarkRun, replaceMergeFields } from '@mados/shared';
 import type { Document } from './format.ts';
 import { colour, fillBody, num, str, type Fill, type Filled, type Tokens, type Warning } from './tokens.ts';
 
@@ -211,8 +211,9 @@ interface Protected {
 
 function protectFields(written: string, ctx: Ctx): Protected {
   const values: string[] = [];
-  const text = written.replace(PLACEHOLDER_SIGNS, '').replace(MERGE_FIELD, (_whole, field: string, fallback: string | undefined, offset: number, source: string) => {
-    const found = ctx.value(field.trim(), mergeSpotAt(source, offset));
+  const source = written.replace(PLACEHOLDER_SIGNS, '');
+  const text = replaceMergeFields(source, ({ field, fallback, index }) => {
+    const found = ctx.value(field, mergeSpotAt(source, index));
     if (found !== null && found !== undefined && found.trim() !== '') {
       values.push(found.replace(PLACEHOLDER_SIGNS, ''));
       return `${VALUE_OPEN}${values.length - 1}${VALUE_CLOSE}`;

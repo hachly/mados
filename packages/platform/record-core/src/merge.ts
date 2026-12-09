@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
-export const MERGE_FIELD = /\{\{\s*([^{}|]+?)\s*(?:\|([^{}]*))?\}\}/g;
+import { mergeFieldUses, replaceMergeFields } from '@mados/shared';
 
 export function mergeFieldsIn(text: string): string[] {
-  return [...new Set([...text.matchAll(MERGE_FIELD)].map((match) => (match[1] ?? '').trim()))];
+  return [...new Set(mergeFieldUses(text).map((use) => use.field))];
 }
 
 export interface MergeSpot {
@@ -36,8 +36,8 @@ export function mergeSpotAt(text: string, offset: number): MergeSpot {
 const present = (value: string | null | undefined): value is string => value !== null && value !== undefined && value.trim() !== '';
 
 export function fillMergeFields(text: string, value: MergeValue, spot: MergeSpot = {}): string {
-  return text.replace(MERGE_FIELD, (_whole, field: string, fallback: string | undefined, offset: number) => {
-    const found = value(field.trim(), { ...spot, ...mergeSpotAt(text, offset) });
+  return replaceMergeFields(text, ({ field, fallback, index }) => {
+    const found = value(field, { ...spot, ...mergeSpotAt(text, index) });
     return present(found) ? found : (fallback ?? '').trim();
   });
 }

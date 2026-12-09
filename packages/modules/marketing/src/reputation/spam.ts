@@ -10,7 +10,30 @@ const LINK = new RegExp(
   `(https?:\\/\\/|www\\.)\\S+|(?<![\\p{L}\\p{N}.@-])[a-z0-9][a-z0-9-]*[a-z0-9]\\.(?:[a-z0-9-]+\\.)*(?:(?:${ENDINGS})(?![\\p{L}\\p{N}-])(?:\\/\\S*)?|[a-z]{2,24}\\/\\S*)`,
   'u',
 );
-const EMAIL = /\b[^\s@]+@[^\s@]+\.[a-z]{2,}\b/i;
+
+const WORD = /\w/;
+
+function letteredEnding(domain: string): boolean {
+  for (let dot = domain.indexOf('.', 1); dot >= 0; dot = domain.indexOf('.', dot + 1)) {
+    let end = dot + 1;
+    while (end < domain.length && /[a-z]/i.test(domain.charAt(end))) end += 1;
+    if (end - dot - 1 >= 2 && !WORD.test(domain.charAt(end))) return true;
+  }
+  return false;
+}
+
+export function holdsWordyEmail(text: string): boolean {
+  let from = 0;
+  for (let at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
+    let start = at;
+    while (start > from && !/[\s@]/.test(text.charAt(start - 1))) start -= 1;
+    let end = at + 1;
+    while (end < text.length && !/[\s@]/.test(text.charAt(end))) end += 1;
+    if (WORD.test(text.slice(start, at)) && letteredEnding(text.slice(at + 1, end))) return true;
+    from = at + 1;
+  }
+  return false;
+}
 
 export function normalWords(text: string): string {
   return text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -32,7 +55,7 @@ export async function spamReason(db: ClientBase, place: Place, review: { id: str
   const body = review.body.trim();
   if (body === '') return null;
   if (LINK.test(body)) return 'It holds a link.';
-  if (EMAIL.test(body)) return 'It holds an email address.';
+  if (holdsWordyEmail(body)) return 'It holds an email address.';
   if (gibberish(body)) return 'It reads as gibberish.';
   if (normalWords(body).length >= 20) {
     const same = await one<{ id: string }>(

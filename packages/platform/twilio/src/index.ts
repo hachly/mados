@@ -23,6 +23,7 @@ import { ecbRates, type Exchange } from './fx.ts';
 import { numberPrices } from './pricing.ts';
 import { twilioRates, type RatesRead } from './rates.ts';
 import { twilioFeesOn, type SubaccountFee } from './usage.ts';
+import { isEmailShaped } from '@mados/shared';
 
 export { createClient, encodeForm, NotAccountFile, TwilioError, TWILIO_HOSTS, type TwilioClient, type TwilioCredentials, type TwilioHost } from './client.ts';
 export { socketTransport, NotWritten, Unanswered, type HttpAnswer, type HttpRequest, type Transport } from './http.ts';
@@ -88,7 +89,7 @@ export function twilioSettingsFromEnv(env: Readonly<Record<string, string | unde
   const light = parentFromEnv(env, 'TWILIO_LIGHT_');
   if (light !== null && light.accountSid === first.accountSid) throw new Error('TWILIO_LIGHT_ACCOUNT_SID is the same account as TWILIO_ACCOUNT_SID');
   const notices = env['TWILIO_NOTICES_EMAIL']?.trim() ?? '';
-  if (notices !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notices)) throw new Error('TWILIO_NOTICES_EMAIL is not an email address');
+  if (notices !== '' && !isEmailShaped(notices)) throw new Error('TWILIO_NOTICES_EMAIL is not an email address');
   return { ...first, light, noticesEmail: notices === '' ? null : notices, ...(env['TWILIO_PORTING'] === 'off' ? { portingEnabled: false } : {}), ...(env['TWILIO_A2P_MOCK'] === 'on' ? { mockBrands: true } : {}), ...(env['TWILIO_A2P_CAMPAIGN_UPDATES'] === 'on' ? { campaignUpdates: true } : {}) };
 }
 

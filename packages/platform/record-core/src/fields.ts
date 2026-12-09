@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
-import { withOtherForms } from '@mados/shared';
+import { withOtherForms, isEmailShaped } from '@mados/shared';
 import { SANE_YEARS, inSaneYears, isLocalDate } from '@mados/shared/local-time';
 import { sameValue, type RecordVisibility, type ToolContext } from '@mados/tools';
 import type { ClientBase } from 'pg';
@@ -262,7 +262,7 @@ export function checkValue(def: FieldDef, value: unknown, path: string): unknown
       return out;
     }
     case 'email': {
-      if (typeof value !== 'string' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim())) throw refuse('give an email address.');
+      if (typeof value !== 'string' || !isEmailShaped(value.trim())) throw refuse('give an email address.');
       return value.trim().toLowerCase();
     }
     case 'phone': {

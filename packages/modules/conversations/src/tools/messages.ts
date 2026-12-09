@@ -5,7 +5,7 @@
 import { Buffer } from 'node:buffer';
 import { SEND_LIMIT_CHECK, WEBHOOK_CHANNEL, enqueueSend, holdOutsideSendLimit } from '@mados/engine';
 import { EXAMPLE_ID, Id, PRINCIPALS, actingUser, addRecordFile, contactDisplayName, contactPhoneCountry, customValuesFor, dbOf, findRecords, forbidden, holdRecords, invalid, kept, notFound, one, placeOf, recordTool, requireStaff, rows, type Place } from '@mados/record-core';
-import { hiddenAddresses, hidesAny, isWalletStop, normaliseEmail, reportedState, STILL_DUE_TOOLS, stillDueStop, type StillDue, SystemEmailInput, systemEmailAllowed, textCharge, textCountryOf, textItem, textSegments, UNPRICED, walletNotSent, walletRefused, walletStop, withFooter, withoutAddresses } from '@mados/shared';
+import { hiddenAddresses, hidesAny, isWalletStop, normaliseEmail, reportedState, STILL_DUE_TOOLS, stillDueStop, type StillDue, SystemEmailInput, systemEmailAllowed, textCharge, textCountryOf, textItem, textSegments, UNPRICED, walletNotSent, walletRefused, walletStop, withFooter, withoutAddresses, isEmailShaped } from '@mados/shared';
 import { isE164 } from '@mados/shared/phone';
 import { NeedsPerson, ToolError, maskAppLinks, notByAPerson, platformField, recordUsage, setupProblem, uuidv7, type AnyTool, type HeldReservation, type ToolContext } from '@mados/tools';
 import type { ClientBase } from 'pg';
@@ -640,7 +640,7 @@ export function messageTools(deps: Deps): AnyTool[] {
       privateReplyInTime(input, channel, comment, now);
       if (!to) throw invalid('to', missing(channel, contact));
       const shown = (text: string) => (input.to === undefined && hidesAny(hidden) ? withoutAddresses(text, [to]) : text);
-      if (channel === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) throw invalid('to', shown(`${to} is not an email address.`));
+      if (channel === 'email' && !isEmailShaped(to)) throw invalid('to', shown(`${to} is not an email address.`));
       if ((channel === 'sms' || channel === 'mms' || channel === 'whatsapp') && !isE164(to)) throw invalid('to', shown(`${to} is not a phone number in E.164, such as +14155550100.`));
       if (input.bulkJobId !== undefined) await onceInBulk(db, place, { jobId: input.bulkJobId, contactId, channel, to });
       if (channel !== 'email') await holdOutsideSendLimit(context, PHONE_CHANNELS.has(channel) || input.to !== undefined ? { to: [to] } : { to: [], handleOf: contactId });

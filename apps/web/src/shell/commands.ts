@@ -6,6 +6,7 @@ import type { CommandItem } from '@mados/ui';
 import { Briefcase, Building, CircleDot, FileText, ListChecks, Target, User, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useOptionalApi } from '../api/api-context.tsx';
+import { isEmailShaped } from '@mados/shared';
 
 export interface RecordHit {
   kind: string;
@@ -25,7 +26,6 @@ export const kindIcons: Record<string, LucideIcon> = {
 
 export const iconOfKind = (kind: string): LucideIcon => kindIcons[kind] ?? CircleDot;
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^\+?[\d\s().-]{7,}$/;
 
 export function useRecordSearch(query: string, delayMs = 150): { hits: RecordHit[]; searching: boolean } {
@@ -44,7 +44,7 @@ export function useRecordSearch(query: string, delayMs = 150): { hits: RecordHit
     }
     setSearching(true);
     const timer = window.setTimeout(() => {
-      const exact = EMAIL.test(q) ? { email: q } : PHONE.test(q) ? { phone: q.replace(/[\s().-]/g, '') } : null;
+      const exact = isEmailShaped(q) ? { email: q } : PHONE.test(q) ? { phone: q.replace(/[\s().-]/g, '') } : null;
       const searches: Promise<RecordHit[]>[] = [
         api.call('search.query', { q }).then(
           (out) => out.hits,

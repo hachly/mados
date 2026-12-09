@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms: see LICENSE-EXCEPTION.md and NOTICE
 
-import { newId } from '@mados/shared';
+import { newId, replaceEmails } from '@mados/shared';
 import type { DispatchSettlement } from './dispatch.ts';
 
 export type OperationsKind = 'unknown-outcome' | 'failed-send' | 'paused-sender' | 'job' | 'duty' | 'failed-event';
@@ -38,7 +38,7 @@ export interface SettledSend {
 }
 
 function withoutContact(text: string): string {
-  return text.replace(/[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+/g, '[address]').replace(/\+?\d[\d\s().-]{6,}\d/g, '[number]');
+  return replaceEmails(text, '[address]').replace(/\+?\d[\d\s().-]{6,}\d/g, '[number]');
 }
 
 export async function recordSendIssue(system: Queryable, row: SettledSend, settlement: DispatchSettlement): Promise<void> {

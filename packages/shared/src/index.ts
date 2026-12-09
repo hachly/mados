@@ -9,11 +9,11 @@ export function productName(configured?: string): string {
   return name ? name : DEFAULT_PRODUCT_NAME;
 }
 
-export { AI_FEATURES, AI_FEATURES_SWITCHED, AI_REPLY_ESTIMATE, DictationAudio, NOT_MODEL_WORDS, AI_FEATURE_NAMES, aiFeaturesSwitchedOf, aiSwitchKey, isAiFeature, type AiFeature, type AiFeaturesSwitched } from './ai.ts';
+export { AI_FEATURES, AI_FEATURES_SWITCHED, AI_REPLY_ESTIMATE, DictationAudio, notModelWords, AI_FEATURE_NAMES, aiFeaturesSwitchedOf, aiSwitchKey, isAiFeature, type AiFeature, type AiFeaturesSwitched } from './ai.ts';
 export { CARD_FIELDS_CHECKED, CARD_FIELDS_ERROR, CARD_FIELDS_HEIGHT, CARD_FIELDS_TOKEN, CARD_FIELDS_TOKENIZE } from './card-fields.ts';
 export { appCssProblem, scopedCssProblem } from './css.ts';
 export { DOMAIN_NAME, DOMAIN_NAME_MAX, UNSET_NEUTRAL_DOMAIN, isDomainName, routable } from './domain-name.ts';
-export { AUTO_GENERATED, EMAIL_VERDICTS, isEmail, normaliseEmail, senderProven, sentByMachine, type EmailVerdict, type SenderAuthentication } from './email.ts';
+export { AUTO_GENERATED, EMAIL_VERDICTS, emailsIn, holdsEmail, isEmail, isEmailShaped, normaliseEmail, replaceEmails, senderProven, sentByMachine, type EmailVerdict, type SenderAuthentication, type EmailsInText, type TextSpan } from './email.ts';
 export { escapeHtml } from './html.ts';
 export { addressLines, type PostalAddress } from './address.ts';
 export { DEFAULT_TOKEN_VALUES, EMAIL_LOOK } from './email-look.ts';
@@ -54,6 +54,7 @@ export { splitDetails, withDetails } from './provider-details.ts';
 export { canonicalJson, sameValue } from './same-value.ts';
 export { LINK_GONE, SIGNED_OUT, linkOrigin, neutralPortalHost, type LinkHost, type LinkPlace } from './links.ts';
 export { LINK_SCHEMES, safeUrl, WEB_SCHEMES } from './url.ts';
+export { bracedIn, mergeFieldUses, onlyMergeField, replaceMergeFields, type Braced, type MergeFieldUse, type MergeGrammar } from './merge-fields.ts';
 export {
   MAX_INTERVAL,
   RECURRENCE_LIMIT,

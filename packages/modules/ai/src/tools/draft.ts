@@ -4,7 +4,7 @@
 
 import { dbOf, invalid, loadFields, notFound, one, placeOf, requireKindRight, visitorFieldsOf, visitorMergeField, type FieldDef } from '@mados/record-core';
 import { atAccountPrice, ToolError, internalField, type AnyTool, type ToolContext } from '@mados/tools';
-import { DictationAudio, NOT_MODEL_WORDS } from '@mados/shared';
+import { DictationAudio, notModelWords } from '@mados/shared';
 import * as z from 'zod';
 import { CALL_KIND, type Gateway } from '../gateway.ts';
 import { conversationLines, read, spokenText, str } from './conversation.ts';
@@ -123,11 +123,10 @@ const RECORD_WORDS: ReadonlySet<string> = new Set([
 ]);
 const PLAIN_FIELDS: ReadonlySet<FieldDef['type']> = new Set(['text', 'long-text', 'number', 'money', 'date', 'datetime', 'checkbox', 'single-choice', 'multiple-choice', 'calculated']);
 const A_DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
-const NOT_WORDS = NOT_MODEL_WORDS;
 
 function plain(value: unknown): unknown {
   if (typeof value === 'number' || typeof value === 'boolean') return value;
-  if (typeof value === 'string') return value !== '' && (A_DATE.test(value) || !NOT_WORDS.test(value)) ? value : undefined;
+  if (typeof value === 'string') return value !== '' && (A_DATE.test(value) || !notModelWords(value)) ? value : undefined;
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
     const { amountMicros, currency } = value as { amountMicros?: unknown; currency?: unknown };
     return typeof amountMicros === 'number' && typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? `${(amountMicros / 1_000_000).toFixed(2)} ${currency}` : undefined;
