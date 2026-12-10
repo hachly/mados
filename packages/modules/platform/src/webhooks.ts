@@ -59,6 +59,10 @@ const FROM_OUTBOX: Readonly<Record<string, string>> = {
   'sites.form.submitted': 'form.submitted',
 };
 
+function webhookEvent(type: string, data: Readonly<Record<string, unknown>>): string | undefined {
+  return type === 'contacts.upserted' ? (data['result'] === 'updated' ? 'contact.updated' : undefined) : FROM_OUTBOX[type];
+}
+
 const FACTS: Readonly<Record<string, readonly string[]>> = {
   'message.received': ['messageId', 'conversationId', 'contactId', 'channel', 'channelAccountId', 'subject', 'body', 'attachments', 'at'],
   'invoice.paid': ['invoiceId', 'contactId', 'amount', 'currency', 'productIds'],
@@ -131,6 +135,7 @@ interface EventRow {
   account_id: string;
   sub_account_id: string;
   event_type: string;
+  event: string;
   record_kind: string | null;
   record_id: string | null;
   activity_id: string | null;
@@ -139,7 +144,7 @@ interface EventRow {
 }
 
 export async function queueDeliveries(migrator: Pool, db: TenantDatabase, batch: readonly BusinessEvent[], now: () => number): Promise<void> {
-  const named = batch.filter((e): e is BusinessEvent & { subAccountId: string } => e.subAccountId !== null && FROM_OUTBOX[e.type] !== undefined && e.data['history'] !== true);
+  const named = batch.filter((e): e is BusinessEvent & { subAccountId: string } => e.subAccountId !== null && webhookEvent(e.type, e.data) !== undefined && e.data['history'] !== true);
   if (named.length === 0) return;
   const { rows: done } = await migrator.query<{ event_id: string }>('SELECT event_id FROM outbox_receipts WHERE consumer = $1 AND event_id = ANY ($2::uuid[])', [
     CONSUMER,
@@ -157,10 +162,12 @@ export async function queueDeliveries(migrator: Pool, db: TenantDatabase, batch:
   const byImport = new Set(imported.map((r) => r.id));
   const events: EventRow[] = named
     .filter((e) => !queued.has(e.eventId) && (e.activityId === null || !byImport.has(e.activityId)))
-    .map((e) => ({ event_id: e.eventId, account_id: e.accountId, sub_account_id: e.subAccountId, event_type: e.type, record_kind: e.recordKind, record_id: e.recordId, activity_id: e.activityId, occurrence: occurrenceOf(e.type, e.data), facts: factsOf(FROM_OUTBOX[e.type] ?? '', e.data) }));
+    .map((e) => {
+      const event = webhookEvent(e.type, e.data) ?? '';
+      return { event_id: e.eventId, account_id: e.accountId, sub_account_id: e.subAccountId, event_type: e.type, event, record_kind: e.recordKind, record_id: e.recordId, activity_id: e.activityId, occurrence: occurrenceOf(e.type, e.data), facts: factsOf(event, e.data) };
+    });
   for (const event of events) {
-    const name = FROM_OUTBOX[event.event_type];
-    if (name === undefined) continue;
+    const name = event.event;
     const { rows: subscriptions } = await migrator.query<{ id: string }>(
       `SELECT id FROM platform_objects WHERE account_id = $1 AND sub_account_id = $2 AND kind = $3 AND deleted_at IS NULL
          AND data->>'status' = 'active' AND data->'events' ? $4`,

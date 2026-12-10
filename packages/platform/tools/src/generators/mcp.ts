@@ -6,6 +6,8 @@ import type * as z from 'zod';
 import type { CallResult, Runtime } from '../../runtime/index.ts';
 import type { AnyTool } from '../define-tool.ts';
 import { changes } from '../define-tool.ts';
+import { toppingUpFixes, walletReasonIn } from '@mados/shared';
+import { appLink, fixPage, walletTopUpPage } from '../attention.ts';
 import type { ToolErrorBody } from '../errors.ts';
 import { fieldsInWords, keyEnded } from '../errors.ts';
 import { hiddenFrom, offeredTo } from '../hidden.ts';
@@ -272,6 +274,16 @@ export function createMcpHandler(options: McpOptions): (request: Request) => Pro
     return done.ok && isObject(done.data) ? done.data : null;
   }
 
+  async function walletNext(error: ToolErrorBody, tenant: Authenticated['tenant'], surface: McpSurface): Promise<ToolErrorBody> {
+    if (error.code !== 'quota_exceeded' || error.retryAfterSeconds !== undefined || error.next !== undefined || !toppingUpFixes(error.message)) return error;
+    if (surface === 'chatgpt') return { ...error, next: 'Nothing was done. Tell the user it did not happen and why.' };
+    const theme = await readAs(tenant, 'brands.theme.get', {});
+    const host = typeof theme?.['appHost'] === 'string' ? theme['appHost'] : '';
+    const client = walletReasonIn(error.message) === 'client_wallet_empty' ? (tenant.subAccountId ?? null) : null;
+    const page = client === null ? walletTopUpPage(null) : fixPage(client, 'wallet?topUp=1&clientWallet=true');
+    return { ...error, next: `Nothing was done or charged. Tell the user to top up the Wallet${host === '' ? ' in the app' : ` at ${appLink(host, page)}`}, or to ask whoever manages billing, then call again.` };
+  }
+
   async function nameOf(auth: Authenticated, subAccountId: string): Promise<string | undefined> {
     const data = await readAs({ ...auth.tenant, subAccountId }, 'clients.get', { id: subAccountId });
     return typeof data?.['name'] === 'string' ? data['name'] : undefined;
@@ -364,7 +376,7 @@ export function createMcpHandler(options: McpOptions): (request: Request) => Pro
     return { content: [{ type: 'text', text: `${summary}\n${JSON.stringify(data)}` }], structuredContent: data, isError: false };
   }
 
-  async function runTool(signedIn: Authenticated, tool: AnyTool, input: unknown, args: Record<string, unknown>): Promise<McpCallResult> {
+  async function runTool(signedIn: Authenticated, tool: AnyTool, input: unknown, args: Record<string, unknown>, surface: McpSurface = DEFAULT_MCP_SURFACE): Promise<McpCallResult> {
     const offset = csvOffset(tool, args);
     if (typeof offset === 'object') return errorResult(offset);
     const all = typeof args['sub_account'] === 'string' && args['sub_account'].trim().toLowerCase() === 'all';
@@ -381,7 +393,7 @@ export function createMcpHandler(options: McpOptions): (request: Request) => Pro
     });
     if (!done.ok) {
       if (where.named && where.place !== null && done.error.code === 'not_found' && done.error.message === 'Not found.' && (await nameOf(auth, where.place.id)) === undefined) return notPlaced(signedIn);
-      return errorResult(done.error);
+      return errorResult(await walletNext(done.error, auth.tenant, surface));
     }
     const place = where.place === null ? null : { id: where.place.id, name: where.place.name ?? (await nameOf(auth, where.place.id)) };
     return fromCallResult(done, place, LISTS.test(tool.name), pagesCsv(tool), offset);
@@ -396,6 +408,10 @@ export function createMcpHandler(options: McpOptions): (request: Request) => Pro
     const done = await runtime.run(tool.name, input, { tenant: auth.tenant, surface: 'mcp', operationId: args.operation_id, approvalId: args.approval_id, ...(offset === undefined ? {} : { readExportPage: true }) });
     if (!done.ok && where.named && where.place !== null && done.error.code === 'not_found' && done.error.message === 'Not found.' && (await nameOf(auth, where.place.id)) === undefined) {
       return { ok: false, error: refusalOf(await notPlaced(signedIn)) };
+    }
+    if (!done.ok) {
+      const told = await walletNext(done.error, auth.tenant, 'code');
+      return { ...done, error: told.next === undefined ? told : { ...told, message: `${told.message} ${told.next}` } };
     }
     if (done.ok && done.operation && pagesCsv(tool) && isObject(done.data) && (args.csv_page === true || offset !== undefined)) {
       const page = csvPage(done.data, done.operation.id, offset, RESULT_CHARS - 4_000);
@@ -497,7 +513,7 @@ export function createMcpHandler(options: McpOptions): (request: Request) => Pro
       const tool = find(name);
       if (!tool || hiddenFrom(tool, kind) || !onChatgpt(tool)) return errorResult(await unknownAction(name, signedIn));
       const { operation_id: operationId, approval_id: approvalId, sub_account: subAccount, csv_offset: csvOffset, ...input } = args;
-      return runTool(signedIn, tool, input, { operation_id: operationId, approval_id: approvalId, sub_account: subAccount, csv_offset: csvOffset });
+      return runTool(signedIn, tool, input, { operation_id: operationId, approval_id: approvalId, sub_account: subAccount, csv_offset: csvOffset }, surface);
     }
     if (scripts !== undefined && name === 'search') return inRunPlace(signedIn, () => searchCatalogue(scripts, args, signedIn));
     if (scripts !== undefined && name === 'execute') return inRunPlace(signedIn, async () => scriptResult(await runScript(args, scriptHost(signedIn), scripts, runTenant(signedIn.tenant))));

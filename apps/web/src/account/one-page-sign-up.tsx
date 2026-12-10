@@ -9,6 +9,7 @@ import { Lock } from 'lucide-react';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '../api/analytics.ts';
 import type { ToolOutput } from '../api/tools.generated.ts';
+import { keepConnect, withConnect } from '../api/oidc.ts';
 import { newOperationId, ToolCallError } from '../api/tools.ts';
 import { visitorClient } from '../api/visitor.ts';
 import { useApp } from '../app-context.tsx';
@@ -125,6 +126,7 @@ export function OnePageSignUp({ search }: { search: SignUpSearch }) {
   const first = useRef<Promise<SignupPlan[]> | null>(null);
   useEffect(() => {
     let live = true;
+    keepConnect(search.identity === undefined);
     first.current ??= readPlans();
     first.current.then(
       (listed) => {
@@ -219,7 +221,7 @@ export function OnePageSignUp({ search }: { search: SignUpSearch }) {
     setProblem(null);
     setCardProblem(null);
     let token: string | null = null;
-    if (plan) {
+    if (plan && !isFree(plan)) {
       try {
         token = await tokenizeCard(frame.current, t('account.billing.card.silent'));
       } catch (caught) {
@@ -263,7 +265,7 @@ export function OnePageSignUp({ search }: { search: SignUpSearch }) {
           window.sessionStorage.removeItem(DRAFT_KEY);
         } catch {
         }
-        if (made.next) window.location.assign(made.next);
+        if (made.next) window.location.assign(withConnect(made.next));
         else setCheckEmail({ email: made.email, made: true });
         return;
       }
@@ -331,10 +333,10 @@ export function OnePageSignUp({ search }: { search: SignUpSearch }) {
     ) : (
       <span key={testId}>{words}</span>
     );
-  const consent = (billingOff ? t('signUpPage.consentNoCard') : free ? t('signUpPage.consentFree', { brand: brand.name }) : t('signUpPage.consentTrial', { brand: brand.name, amount: plan ? format.micros(due, plan.price.currency) : '', period: shownCycle === 'yearly' ? t('signUpPage.year') : t('signUpPage.month'), date: chargeDate ? format.date(chargeDate) : '' }))
+  const consent = (free ? t('signUpPage.consentNoCard') : t('signUpPage.consentTrial', { brand: brand.name, amount: plan ? format.micros(due, plan.price.currency) : '', period: shownCycle === 'yearly' ? t('signUpPage.year') : t('signUpPage.month'), date: chargeDate ? format.date(chargeDate) : '' }))
     .split(/(\{terms\}|\{privacy\})/)
     .map((part) => (part === '{terms}' ? legalLink(legal?.termsUrl, t('signUpPage.terms'), 'sign-up-terms') : part === '{privacy}' ? legalLink(legal?.privacyUrl, t('signUpPage.privacy'), 'sign-up-privacy') : part));
-  const ready = name.trim() !== '' && (identity !== null || email.trim() !== '') && business.trim() !== '' && ((plan !== null && fieldsUrl !== undefined) || billingOff);
+  const ready = name.trim() !== '' && (identity !== null || email.trim() !== '') && business.trim() !== '' && ((plan !== null && (isFree(plan) || fieldsUrl !== undefined)) || billingOff);
 
   return (
     <Shell>
@@ -428,7 +430,7 @@ export function OnePageSignUp({ search }: { search: SignUpSearch }) {
             </div>
           </fieldset>
 
-          <fieldset className={cn('flex flex-col gap-2', billingOff && 'hidden')}>
+          <fieldset className={cn('flex flex-col gap-2', free && 'hidden')}>
             <legend className="flex w-full items-baseline justify-between gap-3 pb-1.5">
               <span className="text-body-medium text-text">{t('signUpPage.card')}</span>
               <span className="inline-flex items-center gap-1 text-small text-text-muted">
@@ -472,7 +474,7 @@ export function OnePageSignUp({ search }: { search: SignUpSearch }) {
                 {cardProblem}
               </p>
             ) : (
-              <p className="text-small text-text-muted">{free ? t('signUpPage.cardWhyFree') : t('signUpPage.cardWhyTrial')}</p>
+              <p className="text-small text-text-muted">{t('signUpPage.cardWhyTrial')}</p>
             )}
           </fieldset>
 

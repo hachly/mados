@@ -13,13 +13,13 @@ import { keepHandover, portalRequestPage, signInInfo, startSignIn } from '../api
 import { useApp } from '../app-context.tsx';
 
 export function SignInPage() {
-  const { authRequest, next, handover } = useSearch({ from: '/sign-in' });
+  const { authRequest, next, handover, connect } = useSearch({ from: '/sign-in' });
   if (authRequest !== undefined) {
     const portal = portalRequestPage(authRequest);
     if (portal !== null) return <ToPortal href={portal} />;
     return <AuthRequestSignIn authRequest={authRequest} />;
   }
-  return <StartSignIn next={next ?? null} handover={handover ?? null} />;
+  return <StartSignIn next={next ?? null} handover={handover ?? null} connect={connect ?? null} />;
 }
 
 function ToPortal({ href }: { href: string }) {
@@ -30,7 +30,7 @@ function ToPortal({ href }: { href: string }) {
   return null;
 }
 
-function StartSignIn({ next, handover }: { next: string | null; handover: string | null }) {
+function StartSignIn({ next, handover, connect }: { next: string | null; handover: string | null; connect: string | null }) {
   const { t } = useApp();
   const navigate = useNavigate();
   const [mode, setMode] = useState<'starting' | 'dev' | 'unavailable' | 'failed'>('starting');
@@ -41,7 +41,9 @@ function StartSignIn({ next, handover }: { next: string | null; handover: string
     signInInfo()
       .then(async (info) => {
         if (!live) return;
-        if (info !== null) await startSignIn(info, next, null, (path) => void navigate({ href: path, replace: true }));
+        if (info !== null && connect !== null && handover !== null && info.connectHost) {
+          window.location.replace(`https://${info.connectHost}/oauth/mcp/continue?request=${encodeURIComponent(connect)}&workspace=${encodeURIComponent(window.location.host)}`);
+        } else if (info !== null) await startSignIn(info, next, null, (path) => void navigate({ href: path, replace: true }));
         else setMode(devSignInAvailable ? 'dev' : 'unavailable');
       })
       .catch(() => {
@@ -50,7 +52,7 @@ function StartSignIn({ next, handover }: { next: string | null; handover: string
     return () => {
       live = false;
     };
-  }, [next, handover, navigate]);
+  }, [next, handover, connect, navigate]);
 
   if (mode === 'dev') return <DevSignIn next={next} />;
   return (

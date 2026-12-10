@@ -87,6 +87,7 @@ export function mcpFrontDoor(options: {
   pool: Pool;
   host: string;
   appHost: string | null;
+  signupHost?: string | null;
   neutralDomain: string | null;
   openaiAppsChallenge?: string | null;
   mcp: McpClients;
@@ -221,6 +222,7 @@ button{margin-top:16px;width:100%;padding:9px 12px;font:inherit;font-weight:600;
 <form method="post" action="/oauth/mcp/workspace"><input type="hidden" name="request" value="${escape(row.id)}"><input type="hidden" name="form" value="${escape(formToken(row.id, browser))}">
 <label for="workspace">Workspace address</label><input id="workspace" name="workspace" autocomplete="url" autocapitalize="none" spellcheck="false" required maxlength="253" placeholder="youragency.${escape(options.neutralDomain ?? 'example.com')}" value="${escape(workspace)}">
 ${error === null ? '' : `<p class="error">${escape(error)}</p>`}<button type="submit">Continue</button></form>
+${options.signupHost ? `<p>No workspace yet? <a href="https://${escape(options.signupHost)}/sign-up?plan=free&amp;connect=${escape(row.id)}">Create a free one</a>. ${options.appHost ? `Signed up with Google? <a href="https://${escape(options.appHost)}/sign-in/social?provider=google&amp;connect=${escape(row.id)}">Continue with Google</a>.` : ''}</p>` : ''}
 <p class="small">${escape(who.domain === null ? `${who.name} named itself; madOS has not checked it.` : `From ${who.domain}.`)} It returns to ${escape(returnsTo)}.</p>`,
       setCookies,
     );
@@ -304,7 +306,11 @@ ${error === null ? '' : `<p class="error">${escape(error)}</p>`}<button type="su
     if (found === null) {
       return picker(row, browser, { name: who.name, domain: who.domain, redirectUri: row.redirect_uri }, typed, slow ? 'Too many tries. Wait a minute and try again.' : "There's no workspace at that address. Check it and try again.");
     }
-    const standIn = await options.mcp.standIn(found.host, row.client_id, who.name, callback);
+    return upstream(row, who.name, found);
+  }
+
+  async function upstream(row: RequestRow, name: string, found: { host: string; accountId: string; brandId: string }): Promise<Response> {
+    const standIn = await options.mcp.standIn(found.host, row.client_id, name, callback);
     if (standIn === null) return failed("There's no workspace at that address.");
     const verifier = randomBytes(32).toString('base64url');
     const { rowCount } = await pool.query('UPDATE identity.front_requests SET host = $2, account_id = $3, brand_id = $4, upstream_verifier = $5 WHERE id = $1 AND host IS NULL', [
@@ -327,6 +333,22 @@ ${error === null ? '' : `<p class="error">${escape(error)}</p>`}<button type="su
     headers.append('set-cookie', `${WORKSPACE_COOKIE}=${encodeURIComponent(found.host)}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000`);
     return new Response(null, { status: 303, headers });
   }
+
+  async function continueTo(request: Request, url: URL, clientAddress: string | null): Promise<Response> {
+    const browser = cookies(request).get(BROWSER_COOKIE) ?? '';
+    const { rows } = await pool.query<RequestRow>(
+      `SELECT * FROM identity.front_requests WHERE id = $1 AND host IS NULL AND created_at > now() - make_interval(mins => ${REQUEST_MINUTES})`,
+      [single(url.searchParams, 'request') ?? ''],
+    );
+    const row = rows[0];
+    if (!row || !sameText(row.browser_sha256, sha256(browser))) return failed('This sign-in has ended. Connect the assistant again from where you started.');
+    const who = await client(row.client_id);
+    if ('refused' in who) return failed(who.refused);
+    const found = flooded(`workspace ${clientAddress ?? 'unknown'}`, 20) ? null : await workspaceHost(single(url.searchParams, 'workspace') ?? '');
+    if (found === null) return picker(row, browser, { name: who.name, domain: who.domain, redirectUri: row.redirect_uri }, '', "That workspace isn't ready yet. Enter its address to go on.");
+    return upstream(row, who.name, found);
+  }
+
 
   async function landed(request: Request, url: URL): Promise<Response> {
     const params = url.searchParams;
@@ -498,6 +520,7 @@ ${error === null ? '' : `<p class="error">${escape(error)}</p>`}<button type="su
       if (pathname === MCP_REGISTER_PATH) return method === 'POST' ? register(request, clientAddress) : new Response(null, { status: 405, headers: { allow: 'POST' } });
       if (pathname === '/oauth/v2/authorize') return method === 'GET' ? authorize(request, url, clientAddress) : new Response(null, { status: 405, headers: { allow: 'GET' } });
       if (pathname === '/oauth/mcp/workspace') return method === 'POST' ? chooseWorkspace(request, clientAddress) : new Response(null, { status: 405, headers: { allow: 'POST' } });
+      if (pathname === '/oauth/mcp/continue') return method === 'GET' ? continueTo(request, url, clientAddress) : new Response(null, { status: 405, headers: { allow: 'GET' } });
       if (pathname === MCP_CALLBACK_PATH) return method === 'GET' ? landed(request, url) : new Response(null, { status: 405, headers: { allow: 'GET' } });
       if (pathname === '/oauth/v2/token') return method === 'POST' ? exchange(request, clientAddress) : new Response(null, { status: 405, headers: { allow: 'POST' } });
       if (pathname === '/oauth/v2/revoke') return method === 'POST' ? revoke(request) : new Response(null, { status: 405, headers: { allow: 'POST' } });

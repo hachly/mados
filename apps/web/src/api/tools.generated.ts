@@ -7664,6 +7664,7 @@ export interface Tools {
         host: string;
         providers: Array<"google" | "apple">;
       } | null;
+      connectHost: string | null;
     };
   };
   "auth.signup-identity.check": {

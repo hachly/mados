@@ -766,7 +766,7 @@ export function billingTools(deps: Deps): AnyTool[] {
     name: 'billing.signup.start',
     title: "Start a sign-up's Plan",
     description:
-      "Part of the one-page sign-up (accounts.signup.create): the Account it just made starts the Plan it chose (planId, one on offer) with the card billing.signup.card saved on file, billed by `interval`: Free at once with nothing charged, a paid Plan's trial (taking its founding place); a paid Plan with no trial, or one not on offer, is refused, and so is a call with no card (every Plan takes one). When the Account would pay more per period than acceptedPriceMicros (the price the page showed, by the month or the year), it is refused on acceptedPriceMicros with the price now, and nothing starts. Nothing starts on an install with no billing set up.",
+      "Part of the one-page sign-up (accounts.signup.create): the Account it just made starts the Plan it chose (planId, one on offer) with the card billing.signup.card saved on file, billed by `interval`: Free at once with nothing charged and no card needed (the card, if given, is kept on file), a paid Plan's trial (taking its founding place); a paid Plan with no trial, or one not on offer, is refused, and so is a paid Plan's trial with no card. When the Account would pay more per period than acceptedPriceMicros (the price the page showed, by the month or the year), it is refused on acceptedPriceMicros with the price now, and nothing starts. Nothing starts on an install with no billing set up.",
     input: z.object({
       planId: z.string().min(1).max(100).optional(),
       interval: Interval.optional(),
@@ -782,7 +782,6 @@ export function billingTools(deps: Deps): AnyTool[] {
     handler: async (input, context) => {
       if (deps.plans === null) return kept(context, { started: false, planId: null, trialEndsAt: null });
       await deps.ready;
-      if (input.card === undefined) throw invalid('paymentMethodToken', 'Add a card to start: every Plan takes one, Free included, and nothing is charged today.');
       const db = dbOf(context);
       const t = now();
       const row = await lockRow(db, context.tenant.accountId, t);
@@ -794,7 +793,7 @@ export function billingTools(deps: Deps): AnyTool[] {
     context: ToolContext,
     db: ClientBase,
     row: Row,
-    card: NonNullable<Row['card']> & { ref: string },
+    card: (NonNullable<Row['card']> & { ref: string }) | undefined,
     input: { planId?: string | undefined; interval?: BillingInterval | undefined; acceptedPriceMicros?: number | undefined },
     t: number,
   ): Promise<{ started: boolean; planId: string | null; trialEndsAt: string | null }> {
@@ -804,6 +803,7 @@ export function billingTools(deps: Deps): AnyTool[] {
     const free = isFree(plan);
     const interval = free ? 'month' : (input.interval ?? 'month');
     if (interval === 'year' && plan.annualMonths === null) throw invalid('interval', `The ${plan.name} Plan is billed by the month only.`);
+    if (!free && card === undefined) throw invalid('paymentMethodToken', `Add a card to start the ${plan.name} Plan's trial: nothing is charged today.`);
     if (!free && plan.trialDays === 0) throw invalid('planId', `The ${plan.name} Plan has no free trial: start it from billing once you are in.`);
     if (row.status !== 'none' || row.trialUsed) throw invalid('planId', `${row.accountName} has started a Plan already.`);
     const before = copy(row);
@@ -820,7 +820,8 @@ export function billingTools(deps: Deps): AnyTool[] {
     if (input.acceptedPriceMicros !== undefined && perPeriod > input.acceptedPriceMicros) {
       throw invalid('acceptedPriceMicros', `The ${plan.name} Plan now costs ${format(perPeriod, plan.currency)} a ${interval}, as the founding places at the price shown were taken. Confirm the new price to start your trial.`);
     }
-    const after: Row = { ...(await readRow(db, row.accountId)), card: { brand: card.brand, last4: card.last4, expMonth: card.expMonth, expYear: card.expYear }, cardRef: card.ref, cardChangedAt: t, version: row.version };
+    const read = await readRow(db, row.accountId);
+    const after: Row = card === undefined ? { ...read, version: row.version } : { ...read, card: { brand: card.brand, last4: card.last4, expMonth: card.expMonth, expYear: card.expYear }, cardRef: card.ref, cardChangedAt: t, version: row.version };
     logSubscription(deps, context, before, after);
     await saveRow(db, after);
     return { started: true, planId: plan.id, trialEndsAt: after.status === 'trialing' && after.trialEndsAt !== null ? new Date(after.trialEndsAt).toISOString() : null };

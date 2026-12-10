@@ -18,6 +18,7 @@ export interface SignInInfo {
   passkeyOnly?: boolean;
   publicSignup?: boolean;
   signBack?: { host: string; providers: ('google' | 'apple')[] } | null;
+  connectHost?: string | null;
   authorizationEndpoint: string;
   tokenEndpoint: string;
   clients: { web: string | null; cli: string | null; portal: string | null };
@@ -153,6 +154,41 @@ function readPending(peek = false): Pending | null {
 }
 
 const HANDOVER_KEY = 'mados.sign-in.handover';
+const CONNECT_KEY = 'mados.sign-in.connect';
+
+export function keepConnect(fresh: boolean): void {
+  const id = new URLSearchParams(window.location.search).get('connect');
+  try {
+    if (id === null || !/^[A-Za-z0-9_-]{32}$/.test(id)) {
+      if (fresh) window.sessionStorage.removeItem(CONNECT_KEY);
+      return;
+    }
+    window.sessionStorage.setItem(CONNECT_KEY, `${id} ${Date.now()}`);
+  } catch {
+  }
+}
+
+export function pendingConnect(): string | null {
+  let kept: string | null = null;
+  try {
+    kept = window.sessionStorage.getItem(CONNECT_KEY);
+  } catch {
+  }
+  const [id, at] = (kept ?? '').split(' ');
+  return id && Date.now() - Number(at) <= 30 * 60_000 ? id : null;
+}
+
+export function withConnect(next: string): string {
+  const id = pendingConnect();
+  try {
+    window.sessionStorage.removeItem(CONNECT_KEY);
+  } catch {
+  }
+  if (id === null) return next;
+  const url = new URL(next);
+  url.searchParams.set('connect', id);
+  return url.href;
+}
 
 export function keepHandover(code: string): void {
   try {

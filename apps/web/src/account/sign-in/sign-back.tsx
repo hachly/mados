@@ -4,6 +4,7 @@
 
 import { Button, Notice, Skeleton } from '@mados/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { keepConnect, pendingConnect, withConnect } from '../../api/oidc.ts';
 import { visitorClient } from '../../api/visitor.ts';
 import { useApp } from '../../app-context.tsx';
 import { ProblemNotice, problemOf, SignInFrame, type Problem } from './frame.tsx';
@@ -20,6 +21,7 @@ export function SignBack(props: { provider: string; from: string | null; failed:
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const once = useRef(false);
+  const [connecting] = useState(pendingConnect);
   const known: Provider | undefined = (['google', 'apple'] as const).find((p) => p === provider);
 
   useEffect(() => {
@@ -32,6 +34,7 @@ export function SignBack(props: { provider: string; from: string | null; failed:
     const raw = new URLSearchParams(window.location.search);
     const id = raw.get('id');
     const token = raw.get('token');
+    keepConnect(id === null || token === null);
     if (known === undefined || failed) {
       stop(null);
       return;
@@ -45,7 +48,7 @@ export function SignBack(props: { provider: string; from: string | null; failed:
       .call('auth.sign-back.providers', {})
       .then(() => client.call('auth.sign-back.read', { provider: known, code: `${id}:${token}`, ...(from === null ? {} : { from }) }))
       .then((found) => {
-        if (found.next !== null) window.location.assign(found.next);
+        if (found.next !== null) window.location.assign(withConnect(found.next));
         else if (found.choices.length === 0) setStep({ kind: 'none', email: found.email });
         else setStep({ kind: 'choose', email: found.email, choices: found.choices });
       }, stop);
@@ -56,7 +59,7 @@ export function SignBack(props: { provider: string; from: string | null; failed:
     setProblem(null);
     try {
       const chosen = await client.call('auth.sign-back.choose', { choice });
-      window.location.assign(chosen.next);
+      window.location.assign(withConnect(chosen.next));
     } catch (error) {
       setProblem(problemOf(error, t('signIn.outsideFailed')));
       setBusy(false);
@@ -89,6 +92,11 @@ export function SignBack(props: { provider: string; from: string | null; failed:
     return (
       <SignInFrame title={t('signIn.title')} testId="sign-back">
         <Notice tone="warning" title={t('signIn.signBackNoneTitle')} description={t('signIn.signBackNone', { email: step.email })} data-testid="sign-back-none" />
+        {connecting === null ? null : (
+          <Button type="button" onClick={() => window.location.assign(`/sign-up?plan=free&connect=${encodeURIComponent(connecting)}`)} data-testid="sign-back-create">
+            {t('signIn.signBackCreate')}
+          </Button>
+        )}
         {again}
       </SignInFrame>
     );

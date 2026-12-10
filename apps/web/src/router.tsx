@@ -52,11 +52,12 @@ function text(search: Record<string, unknown>, key: string): string | undefined 
 const signInRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/sign-in',
-  validateSearch: (search: Record<string, unknown>): { next?: string; authRequest?: string; handover?: string } => {
+  validateSearch: (search: Record<string, unknown>): { next?: string; authRequest?: string; handover?: string; connect?: string } => {
     const next = text(search, 'next');
     const authRequest = text(search, 'authRequest');
     const handover = text(search, 'handover');
-    return { ...(next === undefined ? {} : { next }), ...(authRequest === undefined ? {} : { authRequest }), ...(handover === undefined ? {} : { handover }) };
+    const connect = text(search, 'connect');
+    return { ...(next === undefined ? {} : { next }), ...(authRequest === undefined ? {} : { authRequest }), ...(handover === undefined ? {} : { handover }), ...(connect === undefined ? {} : { connect }) };
   },
   loader: () => {
     void readSignInInfo();

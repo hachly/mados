@@ -227,17 +227,14 @@ describe("a sign-up's handover code", () => {
     expect({ ...(await refusal(after, s.host, started, s.userId, before)), saysGone: !after.ok && after.error.message.includes(GONE) }).toEqual({ ...refused, saysGone: true });
   });
 
-  it("is refused for an MCP client's auth request, gives no connect ticket, and still works for the web app after", async () => {
+  it("for an MCP client's auth request, asks for consent with a connect ticket and finishes no sign-in, once", async () => {
     const s = await signedUp();
     const redirect = 'https://assistant.example/oauth/callback';
     const { clientId } = await signIn(h).registerClient(s.host, [redirect]);
-    const started = await authorize(s.host, clientId, redirect);
-    const before = await signedInAt(s.userId);
-    const asked = await handOver(s.host, started, s.code);
-    const ticket = asked.ok ? ((asked.data as { connectTicket?: string }).connectTicket ?? null) : null;
-    const seen = await refusal(asked, s.host, started, s.userId, before);
-    const home = await handOver(s.host, await webRequest(s.host), s.code);
-    expect({ ...seen, ticket, home: said(home) }).toEqual({ ...refused, ticket: null, home: 'ok' });
+    const asked = await handOver(s.host, await authorize(s.host, clientId, redirect), s.code);
+    const data = asked.ok ? (asked.data as { needs?: string; connectTicket?: string; callbackUrl?: string }) : null;
+    const again = await handOver(s.host, await authorize(s.host, clientId, redirect), s.code);
+    expect({ asked: said(asked), needs: data?.needs, ticket: typeof data?.connectTicket, callbackUrl: data?.callbackUrl ?? null, again: said(again) }).toEqual({ asked: 'ok', needs: 'consent', ticket: 'string', callbackUrl: null, again: `unauthenticated: ${GONE} Sign in with your password.` });
   });
 });
 

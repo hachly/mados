@@ -528,8 +528,8 @@ export function coreTools(): AnyTool[] {
         const tags = await ensureTags(db, place, names, (tag) => logNewTag(context, tag));
         shared.tagIds = [...new Set([...shared.tagIds, ...tags.map((t) => t.id)])].sort();
       }
-      await saveContact(context, db, place, current, next, shared, defs);
-      context.activity.event({ type: 'contacts.upserted', schemaVersion: 1, recordKind: KIND, recordId: record.id, data: { contactId: record.id, result: 'updated' } });
+      const saved = await saveContact(context, db, place, current, next, shared, defs);
+      context.activity.event({ type: 'contacts.upserted', schemaVersion: 1, recordKind: KIND, recordId: record.id, data: { contactId: record.id, result: saved === null ? 'matched' : 'updated' } });
       return { result: 'updated' as const, contact: await readContact(db, place, record.id, context.visibility), skipped };
     },
   });

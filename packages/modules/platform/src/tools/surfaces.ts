@@ -219,6 +219,7 @@ function later(name: string, title: string, description: string, input: z.ZodObj
 export interface SurfaceOptions {
   signupHosts: readonly string[];
   installHost?: string | null;
+  mcpHost?: string | null;
   catalog: () => readonly AnyTool[];
   scriptKey: string;
   linkKey?: string | Buffer;
@@ -1123,7 +1124,7 @@ export function surfaceTools(options: SurfaceOptions): AnyTool[] {
       let handedOver = false;
       if (input.handover !== undefined) {
         const gone = new ToolError({ code: 'unauthenticated', message: 'This sign-in link was used or has expired. Sign in with your password.' });
-        if (requestFor === null || requestFor.kind === 'mcp') throw gone;
+        if (requestFor === null) throw gone;
         const taken = await one<{ user_id: string }>(
           options.migrator as unknown as ClientBase,
           `UPDATE identity.handover_tickets c SET used_at = now()
@@ -1333,6 +1334,7 @@ export function surfaceTools(options: SurfaceOptions): AnyTool[] {
       passkeyOnly: z.boolean(),
       publicSignup: z.boolean(),
       signBack: z.object({ host: z.string(), providers: z.array(z.enum(['google', 'apple'])) }).nullable(),
+      connectHost: z.string().nullable(),
     }),
     tables: [],
     actionClass: 'read',
@@ -1366,6 +1368,7 @@ export function surfaceTools(options: SurfaceOptions): AnyTool[] {
         passkeyOnly: staff,
         publicSignup: staff && client('web') !== null && options.signupHosts.includes(host),
         signBack: signBack.length === 0 || options.installHost == null ? null : { host: options.installHost, providers: signBack },
+        connectHost: options.mcpHost ?? null,
       };
     },
   });

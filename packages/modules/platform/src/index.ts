@@ -63,6 +63,7 @@ export function platformUndoTargets(extraKinds: readonly string[] = []): Readonl
 export interface PlatformOptions {
   signupHosts?: readonly string[];
   installHost?: string | null;
+  mcpHost?: string | null;
   parkedModules?: readonly string[];
   workspaceAppHost?: (place: { accountId: string; subAccountId: string }) => Promise<string | null>;
   pools: { migrator: Pool };
@@ -154,6 +155,7 @@ export function createPlatform(options: PlatformOptions): PlatformModule {
       catalog,
       signupHosts: options.signupHosts ?? [],
       installHost: options.installHost ?? null,
+      mcpHost: options.mcpHost ?? null,
       scriptKey: options.scriptKey ?? randomBytes(32).toString('hex'),
       now: options.now ?? Date.now,
       migrator: options.pools.migrator,

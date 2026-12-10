@@ -155,7 +155,7 @@
     {
       "id": "billing.trial",
       "title": "Start a Plan with a free trial",
-      "behaviour": "An Account's Owner or Admin starts a paid Plan with a card added through our payment provider's own hosted fields; the card never reaches our servers. The first paid Plan starts with a 14-day trial, once per Account, charging nothing; when it ends the card pays the first month with tax, with an invoice and receipt. A self-serve sign-up starts on the 0 USD Plan with its card on file and no trial, never billed; moving to a paid Plan starts its trial. Metered usage needs a funded Wallet, whose top-up needs a card.",
+      "behaviour": "An Account's Owner or Admin starts a paid Plan with a card added through our payment provider's own hosted fields; the card never reaches our servers. The first paid Plan starts with a 14-day trial, once per Account, charging nothing; when it ends the card pays the first month with tax, with an invoice and receipt. A self-serve sign-up starts on the 0 USD Plan with no trial, never billed, with no card or the one it gave kept on file; moving to a paid Plan starts its trial. Metered usage needs a funded Wallet, whose top-up needs a card.",
       "tools": ["billing.subscription.start", "billing.get"],
       "surfaces": ["web", "rest", "cli", "mcp"],
       "dependsOn": ["billing.plan.view"],

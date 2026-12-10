@@ -2002,7 +2002,7 @@
     {
       "id": "account.signup",
       "title": "Sign up for an Account",
-      "behaviour": "On our neutral host a business signs up on one page with a name, its business name, its currency, an email, the Plan and a card from our payment provider's fields; every Plan takes one, charging nothing on the 0 USD Plan. The card is set up first, then the Account is made through account.create's path with them as Owner, its Plan starts with the card on file, and they are signed in once with no password, a typed email by its emailed link; usage is paid through the Wallet. An email in use makes nothing and is emailed an offer to sign in. Sign-ups and cards are limited per address and per email.",
+      "behaviour": "On our neutral host a business signs up on one page with a name, its business name, its currency, an email, the Plan and, for a paid Plan's trial, a card from our payment provider's fields (none on the 0 USD Plan). A card given is set up first, then the Account is made through account.create's path with them as Owner, its Plan starts with the card on file, and they are signed in once with no password, a typed email by its emailed link; usage is paid through the Wallet. An email in use makes nothing and is emailed an offer to sign in. Sign-ups and cards are limited per address and per email.",
       "tools": ["accounts.signup.create"],
       "surfaces": ["web", "rest"],
       "dependsOn": ["account.create"],
