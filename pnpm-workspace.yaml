@@ -162,3 +162,6 @@ patchedDependencies:
   '@livekit/agents@1.9.5': patches/@livekit__agents@1.9.5.patch
   fontkit@2.0.4: patches/fontkit@2.0.4.patch
   pdfkit@0.20.2: patches/pdfkit@0.20.2.patch
+
+overrides:
+  cross-spawn@7: 7.1.2

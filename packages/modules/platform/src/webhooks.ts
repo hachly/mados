@@ -295,19 +295,27 @@ async function eventData(reader: ToolContext, delivery: DeliveryData): Promise<R
   if (source.recordKind !== null && !about.has(source.recordId)) {
     if ((await unseenObjects(reader, place, [{ kind: source.recordKind, id: source.recordId }])).has(source.recordId)) return null;
   }
+  if (source.recordKind === 'contact') {
+    if ((delivery.event === 'contact.created' || delivery.event === 'contact.updated') && !about.has(source.recordId)) return null;
+    const { rows: erased } = await db.query(
+      `SELECT 1 FROM activity_log_lines WHERE account_id = tenancy.account_id() AND record_kind = 'contact-erasure' AND record_id = $1 LIMIT 1`,
+      [source.recordId],
+    );
+    if (erased.length > 0) return null;
+  }
   const base: Record<string, unknown> = { id: source.recordId, kind: source.recordKind };
   if (!logged) return base;
   const defs = source.recordKind ? await loadFields(db, place, source.recordKind) : [];
   const hidden = hiddenKeys(defs, reader.visibility);
-  const keyOf = new Map(defs.map((d) => [d.id, d.key]));
+  const keyOf = new Map(defs.flatMap((d) => [[d.id, d.key], [d.key, d.key]]));
   const state = loggedSeen(source.recordKind, logged, hidden);
   const before = loggedBefore === null ? null : loggedSeen(source.recordKind, loggedBefore, hidden);
   const fields: Record<string, unknown> = {};
   const own = state['fields'];
   if (own !== null && typeof own === 'object' && !Array.isArray(own)) {
     for (const [idOrKey, value] of Object.entries(own as Record<string, unknown>)) {
-      const key = keyOf.get(idOrKey) ?? idOrKey;
-      if (!hidden.has(key)) fields[key] = value;
+      const key = keyOf.get(idOrKey);
+      if (key !== undefined && !hidden.has(key)) fields[key] = value;
     }
   }
   const plain = Object.fromEntries(Object.entries(state).filter(([key]) => key !== 'fields' && key !== 'sharedState' && key !== 'id' && key !== 'notices' && !hidden.has(key)));
